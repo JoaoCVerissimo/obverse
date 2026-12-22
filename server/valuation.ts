@@ -63,6 +63,8 @@ export function monthsBefore(now: Date, months: number): string {
   return date.toISOString().slice(0, 10)
 }
 
+const NO_GRADE = 'No grade given'
+
 /** Marks each record as used, or says why it was left out. */
 export function selectSales(records: PriceRecord[], options: { grade: Grade; months: number; now: Date; issueKnown: boolean }): PriceRecord[] {
   const since = monthsBefore(options.now, options.months)
@@ -75,7 +77,7 @@ export function selectSales(records: PriceRecord[], options: { grade: Grade; mon
     if (!record.date) return 'No date'
     // Dates are compared as text, so "2025" counts as its first day. That errs towards leaving a sale out.
     if (record.date < since) return `Older than ${options.months} months`
-    if (!record.grade) return 'No grade given'
+    if (!record.grade) return NO_GRADE
     if (Math.abs(rank(record.grade) - rank(options.grade)) > 1) return 'Very different condition'
     return null
   }
@@ -128,6 +130,10 @@ export function valueCoin(input: ValuationInput): Valuation {
   // The same rules over a longer period. Used only when the recent sales and the catalogue are not enough.
   const reaching = selectSales(input.records, { ...input, months: Math.max(OLDEST_USEFUL, input.months) }).filter((record) => !record.leftOut)
 
+  // Real and recent, but in unknown condition: too vague for the average, too useful to ignore when little else is known.
+  const ungraded = ascending(records.filter((record) => record.leftOut === NO_GRADE).map((record) => record.amount))
+  const recently = used.length === 0 ? `No sales in about this grade in the last ${many(input.months, 'month')}` : `Only ${many(used.length, 'sale')} in about this grade in the last ${many(input.months, 'month')}`
+
   if (used.length >= ENOUGH_SALES) {
     basis = 'recent-sales'
     headline = used.length >= 5 ? { low: quantile(used, 0.25), mid: median(used), high: quantile(used, 0.75) } : { low: used[0]!, mid: median(used), high: used.at(-1)! }
@@ -138,16 +144,28 @@ export function valueCoin(input: ValuationInput): Valuation {
     const ends = [estimateAt(input.estimates, input.lowest)!.price, atGrade.price, estimateAt(input.estimates, input.highest)!.price]
     headline = { low: Math.min(...ends), mid: atGrade.price, high: Math.max(...ends) }
     confidence = atGrade.exact ? 'medium' : 'low'
-    reasons.push(used.length === 0 ? `No sales in the last ${many(input.months, 'month')}, so this is the catalogue’s estimate.` : `Only ${many(used.length, 'recent sale')}, so this is the catalogue’s estimate.`)
+    reasons.push(`${recently}, so this is the catalogue’s estimate.`)
     if (!atGrade.exact) reasons.push('The catalogue has no price for this exact grade. It was worked out from the grades beside it.')
   } else if (reaching.length > 0) {
     const amounts = ascending(reaching.map((record) => record.amount))
     const mid = median(amounts)
     const older = reaching.length > used.length
     basis = older ? 'older-sales' : 'recent-sales'
-    headline = { low: Math.min(amounts[0]!, mid * 0.75), mid, high: Math.max(amounts.at(-1)!, mid * 1.25) }
+    const alsoSold = ungraded.filter((amount) => amount < mid * 4 && amount > mid / 4)
+    headline = { low: Math.min(...amounts, ...alsoSold, mid * 0.75), mid, high: Math.max(...amounts, ...alsoSold, mid * 1.25) }
     const oldest = reaching.map((record) => record.date!).sort()[0]!.slice(0, 4)
-    reasons.push(older ? `Only ${many(used.length, 'sale')} in the last ${many(input.months, 'month')}, so sales back to ${oldest} were used (${reaching.length} in all).`.replace('Only 0 sales', 'No sales') : `Only ${many(used.length, 'recent sale')} found, so the range is wide.`)
+    reasons.push(older ? `${recently}, so sales back to ${oldest} were used (${reaching.length} in all).` : `${recently}, so the range is wide.`)
+    if (alsoSold.length > 0) reasons.push(`The range also covers ${many(alsoSold.length, 'recent sale')} that gave no grade.`)
+  } else if (ungraded.length > 0) {
+    // Such a coin may have been in better condition than this one, so sales of better coins set a ceiling.
+    const since = monthsBefore(input.now, OLDEST_USEFUL)
+    const better = input.records.filter((record) => record.kind !== 'asking' && record.kind !== 'guide' && record.grade && rank(record.grade) > rank(input.grade) && (record.exactIssue || !input.issueKnown) && (record.date ?? '') >= since)
+    const ceiling = better.length > 0 ? median(better.map((record) => record.amount)) : Infinity
+    const mid = Math.min(median(ungraded), ceiling)
+    basis = 'recent-sales'
+    headline = { low: Math.min(ungraded[0]!, mid * 0.6), mid, high: Math.max(ungraded.at(-1)!, mid * 1.4) }
+    reasons.push(`${recently}. Based on ${many(ungraded.length, 'recent sale')} that gave no grade, so the range is wide.`)
+    if (mid === ceiling) reasons.push('Coins in better condition sold for less than that, so their price is the limit.')
   } else {
     const guesses = records.filter((record) => (record.kind === 'guide' || record.kind === 'asking') && (record.exactIssue || !input.issueKnown) && (!record.grade || Math.abs(rank(record.grade) - rank(input.grade)) <= 1))
     const guides = guesses.filter((record) => record.kind === 'guide')

@@ -1,0 +1,77 @@
+# Obverse
+
+Take a photo of the front and back of a coin. Obverse tells you which coin it is, what condition it is in, what it is made of and what it is worth, and shows where every number comes from.
+
+It runs on your own computer. Your photos and collection stay there, except that the photos are sent to Claude to be examined.
+
+## Start
+
+You need Node 22.13 or newer, [pnpm](https://pnpm.io), and Claude Code signed in (or a Claude API key).
+
+```sh
+pnpm install
+pnpm start
+```
+
+Then open <http://localhost:4747>. To take the photos with your phone, open **Settings** and choose **Connect a phone**.
+
+## How it works
+
+1. **Identify and grade.** A Claude agent looks at both photos, zooms in on dates, mint marks and worn areas, and searches the catalogue. It returns the coin, its specifications and a grade with the lowest and highest grade the photos allow.
+2. **Price.** Ordinary code works out the price. The agent is never asked what a coin is worth, because a model will always give a confident number.
+
+The price uses the first of these that has enough data:
+
+| Source | Needs |
+| --- | --- |
+| Sales in the last 12 months, in about the same grade | 3 or more sales |
+| The Numista estimate for that grade and year | a Numista key |
+| Sales up to 5 years old, or recent sales without a grade | |
+| Price guides, then asking prices | |
+| The value of the metal today | a silver, gold, platinum or palladium coin |
+
+A coin is never valued below its metal. Without a Numista key, a second agent searches the web for sales. A price it reports counts only if both the page address and the amount appear in what it actually read. Anything else is dropped, and the report says how many were.
+
+If the grade, the year or the coin is wrong, click the right one in the report and the price follows.
+
+## Keys
+
+Both are set in **Settings**. They are saved in `data/settings.json`, which only your user account can read, and are never sent back to the browser.
+
+- **Claude.** By default Obverse uses the Claude Code login on this computer, so it counts towards your plan. That is for your own use only: Anthropic does not allow an app to offer its users a claude.ai login. Anyone else who runs Obverse needs their own login or a key from the [Claude Console](https://platform.claude.com/keys/api-keys).
+- **Numista.** A [free key](https://en.numista.com/api/index.php) allows 2,000 requests a month, about 150 coins. It gives the exact year and mint, prices by grade and dated auction sales, and makes each coin faster to price.
+
+`OBVERSE_ANTHROPIC_KEY`, `NUMISTA_API_KEY`, `OBVERSE_MODEL` and `PORT` can be set in the environment instead.
+
+## Limits
+
+- A grade from photos is an estimate. Lustre, hairlines and cleaning are hard to see in a picture, which is why the report gives a range.
+- Photos cannot prove that a coin is genuine. The report lists what to check by hand. Have a valuable coin seen by a professional.
+- The price is what similar coins sold for, not an offer. Dealers usually pay less.
+
+## Numista's licence
+
+Numista's terms allow an app to keep catalogue numbers, but not to store or cache its other data. Obverse saves only the number of the type and the issue, and fetches the rest each time you open a coin. If you change this code, keep it that way.
+
+## Development
+
+```sh
+pnpm dev                     # reloads as you edit
+pnpm typecheck && pnpm test
+pnpm eval:photos             # downloads five test coins from Wikimedia Commons
+pnpm eval                    # runs the agent on them; uses your plan or key
+```
+
+`evals/coins.json` holds the test coins with their known answers. They were chosen to be easy to get wrong, such as two coins with the same design where only one is silver. Add your own the same way.
+
+| Folder | What is in it |
+| --- | --- |
+| `server/claude` | the two agents: `appraise.ts` and `webPrices.ts` |
+| `server/valuation.ts` | the pricing rules |
+| `server/numista.ts`, `server/metals.ts` | catalogue, metal prices and exchange rates |
+| `src` | the interface |
+| `data` | your collection, photos and keys (not in git) |
+
+Metal prices come from [gold-api.com](https://gold-api.com) and exchange rates from the [European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html).
+
+MIT licence.

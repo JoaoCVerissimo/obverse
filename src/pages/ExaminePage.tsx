@@ -10,7 +10,8 @@ export function ExaminePage({ jobId, onReport }: { jobId: string; onReport: (rep
   const [events, setEvents] = useState<ProgressEvent[]>([])
   const [error, setError] = useState<unknown>(null)
   const [stopping, setStopping] = useState(false)
-  const seconds = useSeconds(error === null)
+  const before = events.find((event) => event.type === 'running')?.seconds ?? 0
+  const seconds = before + useSeconds(error === null)
   const latest = useRef(onReport)
   latest.current = onReport
 

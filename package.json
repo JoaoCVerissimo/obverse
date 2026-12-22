@@ -9,13 +9,12 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "dev": "tsx watch --clear-screen=false --exclude \"src/**\" server/index.ts --dev",
-    "start": "vite build && NODE_ENV=production tsx server/index.ts",
-    "build": "tsc -p . && vite build",
+    "start": "vite build --logLevel warn && NODE_ENV=production node --disable-warning=ExperimentalWarning --import tsx server/index.ts",
+    "dev": "node --disable-warning=ExperimentalWarning --import tsx --watch-path=server --watch-path=shared server/index.ts --dev",
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "eval:photos": "tsx evals/fetchPhotos.ts",
-    "eval": "tsx evals/run.ts"
+    "eval": "node --disable-warning=ExperimentalWarning --import tsx evals/run.ts",
+    "eval:photos": "node --disable-warning=ExperimentalWarning --import tsx evals/fetchPhotos.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.356",

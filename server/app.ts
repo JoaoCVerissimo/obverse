@@ -4,9 +4,9 @@ import { bodyLimit } from 'hono/body-limit'
 import { getCookie, setCookie } from 'hono/cookie'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
-import { CURRENCIES, GRADES, type OwnerInput } from '../shared/types.ts'
+import { CURRENCIES, GRADES, type CoinReport, type OwnerInput, type ProgressEvent } from '../shared/types.ts'
 import { UserError } from './errors.ts'
-import { getJob, startEvaluation, startWebPrices, type Job } from './evaluate.ts'
+import { getJob, runningJobFor, startEvaluation, startWebPrices, type Job } from './evaluate.ts'
 import { testNumistaKey } from './numista.ts'
 import { isPhoneToken, PHONE_COOKIE, phoneAccess, phoneOrigin, stopPhone, type PhoneAccess } from './phone.ts'
 import { deletePhotos, MAX_UPLOAD_BYTES, normalisePhoto, readPhoto } from './photos.ts'
@@ -157,7 +157,10 @@ export function createApp(options: AppOptions) {
     return c.json({ jobId: startEvaluation(photos, owner).id }, 202)
   })
 
-  api.get('/coins/:id', async (c) => c.json(await buildReport(savedCoin(c.req.param('id')), getSettings())))
+  api.get('/coins/:id', async (c) => {
+    const coin = savedCoin(c.req.param('id'))
+    return c.json({ ...(await buildReport(coin, getSettings())), runningJob: runningJobFor(coin.id)?.id ?? null } satisfies CoinReport)
+  })
 
   api.patch('/coins/:id', async (c) => {
     const coin = savedCoin(c.req.param('id'))
@@ -207,6 +210,7 @@ export function createApp(options: AppOptions) {
     const current = job(c.req.param('id'))
     return streamSSE(c, async (stream) => {
       let sent = 0
+      await stream.writeSSE({ data: JSON.stringify({ type: 'running', seconds: Math.round((Date.now() - current.startedAt) / 1000) } satisfies ProgressEvent) })
       let wake = () => {}
       const listener = () => wake()
       current.listeners.add(listener)

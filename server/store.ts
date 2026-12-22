@@ -13,19 +13,16 @@ db.exec(`
   ) STRICT;
 `)
 
-const statements = {
-  put: db.prepare('INSERT INTO coins (id, created_at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body'),
-  get: db.prepare('SELECT body FROM coins WHERE id = ?'),
-  list: db.prepare('SELECT body FROM coins ORDER BY created_at DESC'),
-  remove: db.prepare('DELETE FROM coins WHERE id = ?'),
-}
-
 const parse = (row: unknown) => JSON.parse((row as { body: string }).body) as Coin
 
-export const saveCoin = (coin: Coin): void => void statements.put.run(coin.id, coin.createdAt, JSON.stringify(coin))
-export const getCoin = (id: string): Coin | null => {
-  const row = statements.get.get(id)
+// Statements are prepared from `db` on each call. Keeping only the statements would let
+// Node collect the connection and close it under them.
+export function saveCoin(coin: Coin): void {
+  db.prepare('INSERT INTO coins (id, created_at, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body').run(coin.id, coin.createdAt, JSON.stringify(coin))
+}
+export function getCoin(id: string): Coin | null {
+  const row = db.prepare('SELECT body FROM coins WHERE id = ?').get(id)
   return row ? parse(row) : null
 }
-export const listCoins = (): Coin[] => statements.list.all().map(parse)
-export const deleteCoin = (id: string): boolean => statements.remove.run(id).changes > 0
+export const listCoins = (): Coin[] => db.prepare('SELECT body FROM coins ORDER BY created_at DESC').all().map(parse)
+export const deleteCoin = (id: string): boolean => db.prepare('DELETE FROM coins WHERE id = ?').run(id).changes > 0

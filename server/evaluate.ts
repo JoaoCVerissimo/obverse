@@ -19,6 +19,9 @@ export interface Job {
   id: string
   events: ProgressEvent[]
   finished: boolean
+  startedAt: number
+  /** Known once the coin is saved. */
+  coinId: string | null
   report: CoinReport | null
   listeners: Set<() => void>
   controller: AbortController
@@ -26,14 +29,15 @@ export interface Job {
 
 const jobs = new Map<string, Job>()
 export const getJob = (id: string) => jobs.get(id) ?? null
+export const runningJobFor = (coinId: string) => [...jobs.values()].find((job) => job.coinId === coinId && !job.finished) ?? null
 
 type Emit = (event: ProgressEvent) => void
 
-function startJob(work: (emit: Emit, signal: AbortSignal) => Promise<CoinReport>): Job {
+function startJob(work: (emit: Emit, signal: AbortSignal, job: Job) => Promise<CoinReport>, coinId: string | null = null): Job {
   if ([...jobs.values()].filter((job) => !job.finished).length >= MAX_RUNNING) {
     throw new UserError(`${MAX_RUNNING} coins are already being examined.`, { hint: 'Wait for one to finish.', status: 429 })
   }
-  const job: Job = { id: randomUUID(), events: [], finished: false, report: null, listeners: new Set(), controller: new AbortController() }
+  const job: Job = { id: randomUUID(), events: [], finished: false, startedAt: Date.now(), coinId, report: null, listeners: new Set(), controller: new AbortController() }
   jobs.set(job.id, job)
   const emit: Emit = (event) => {
     job.events.push(event)
@@ -41,7 +45,7 @@ function startJob(work: (emit: Emit, signal: AbortSignal) => Promise<CoinReport>
     for (const listener of job.listeners) listener()
   }
   const signal = AbortSignal.any([job.controller.signal, AbortSignal.timeout(TIME_LIMIT)])
-  work(emit, signal)
+  work(emit, signal, job)
     .then((report) => {
       job.report = report
       emit({ type: 'done', coinId: report.coin.id })
@@ -70,7 +74,7 @@ async function addWebPrices(coin: Coin, emit: Emit, signal: AbortSignal): Promis
 }
 
 export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput): Job {
-  return startJob(async (emit, signal) => {
+  return startJob(async (emit, signal, job) => {
     const settings = getSettings()
     const catalogue = settings.numistaKey ? new NumistaSession(settings.numistaKey) : null
 
@@ -93,6 +97,7 @@ export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput)
     // Saved before prices, so a later failure never loses the paid part.
     await savePhotos(coin.id, photos)
     saveCoin(coin)
+    job.coinId = coin.id
 
     emit({ type: 'step', step: 'prices', state: 'start' })
     let report = await buildReport(coin, settings, catalogue)
@@ -117,6 +122,8 @@ export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput)
 export function startWebPrices(coinId: string): Job {
   const saved = getCoin(coinId)
   if (!saved) throw new UserError('This coin is no longer saved.', { status: 404 })
+  const running = runningJobFor(coinId)
+  if (running) return running
   return startJob(async (emit, signal) => {
     emit({ type: 'step', step: 'prices', state: 'start' })
     const { coin, dropped } = await addWebPrices(saved, emit, signal)
@@ -127,5 +134,5 @@ export function startWebPrices(coinId: string): Job {
     saveCoin(merged)
     emit({ type: 'step', step: 'prices', state: 'done' })
     return buildReport(merged, getSettings(), undefined, dropped)
-  })
+  }, coinId)
 }

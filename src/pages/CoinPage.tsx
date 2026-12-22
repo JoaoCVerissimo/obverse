@@ -101,7 +101,7 @@ export function CoinPage({ coinId, fresh }: { coinId: string; fresh: CoinReport 
         {coin.appraisal.photos.advice && <p className="mt-5 text-[15px] text-muted">For a better result: {coin.appraisal.photos.advice}</p>}
       </Card>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
         <Specs report={report} />
         <Identity report={report} busy={busy} onCorrect={correct} />
       </div>
@@ -163,6 +163,8 @@ function Photos({ report }: { report: CoinReport }) {
 function Value({ report, busy, onSearchWeb }: { report: CoinReport; busy: boolean; onSearchWeb: () => void }) {
   const { valuation, coin } = report
   const { headline, sales, melt, currency } = valuation
+  // The search was stopped or failed. That is not the same as finding nothing.
+  const neverSearched = !headline && !coin.webPricesAt && !report.catalogue
   return (
     <section className="card">
       <h2 className="text-lg font-bold">Value</h2>
@@ -176,17 +178,19 @@ function Value({ report, busy, onSearchWeb }: { report: CoinReport; busy: boolea
           </p>
         </>
       ) : (
-        <p className="mt-2 text-2xl font-bold">No price found</p>
+        <p className="mt-2 text-2xl font-bold">{neverSearched ? 'Not priced yet' : 'No price found'}</p>
       )}
-      <p className="mt-1 text-[15px] font-semibold text-muted">
-        {BASIS_TEXT[valuation.basis]}. {headline && `${CONFIDENCE_TEXT[valuation.confidence]}.`}
-      </p>
+      {headline && (
+        <p className="mt-1 text-[15px] font-semibold text-muted">
+          {BASIS_TEXT[valuation.basis]}. {CONFIDENCE_TEXT[valuation.confidence]}.
+        </p>
+      )}
 
       <dl className="mt-5 grid gap-x-5 gap-y-4 border-t border-line pt-5 sm:grid-cols-2">
         <div>
           <dt className="text-[15px] text-muted">Average, last {sales.months} months</dt>
           <dd className="text-xl font-semibold">{sales.average === null ? 'No sales' : money(sales.average, currency)}</dd>
-          <dd className="text-sm text-muted">{sales.average === null ? 'None that match this coin' : `${sales.used} matching ${sales.used === 1 ? 'sale' : 'sales'}`}</dd>
+          <dd className="text-sm text-muted">{sales.average === null ? 'None in about this grade' : `${sales.used} matching ${sales.used === 1 ? 'sale' : 'sales'}`}</dd>
         </div>
         <div>
           <dt className="text-[15px] text-muted">Value of the metal</dt>
@@ -196,13 +200,12 @@ function Value({ report, busy, onSearchWeb }: { report: CoinReport; busy: boolea
       </dl>
 
       <ul className="mt-5 list-disc space-y-1 pl-5 text-[15px]">
-        {valuation.reasons.map((reason) => (
-          <li key={reason}>{reason}</li>
-        ))}
+        {neverSearched && !report.runningJob ? <li>The search for prices did not finish.</li> : neverSearched ? null : valuation.reasons.map((reason) => <li key={reason}>{reason}</li>)}
         {valuation.droppedUntraced > 0 && <li>{valuation.droppedUntraced === 1 ? '1 web price was' : `${valuation.droppedUntraced} web prices were`} dropped because no page confirmed it.</li>}
       </ul>
-      <button type="button" disabled={busy} onClick={onSearchWeb} className="button-plain mt-5">
-        {coin.webPricesAt ? 'Search the web again' : 'Search the web for more sales'}
+      {report.runningJob && <p className="mt-5 text-[15px]">A price search is running for this coin.</p>}
+      <button type="button" disabled={busy} onClick={onSearchWeb} className={`mt-5 ${neverSearched ? 'button-main' : 'button-plain'}`}>
+        {report.runningJob ? 'See the search' : coin.webPricesAt ? 'Search the web again' : 'Search the web for sales'}
       </button>
     </section>
   )

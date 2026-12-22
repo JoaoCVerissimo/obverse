@@ -9,7 +9,7 @@ const time = (date: string) => Date.parse(date.length === 7 ? `${date}-01` : dat
 
 /** Sales of this coin in about this condition, new and old. Anything else would only blur the picture. */
 export function chartRecords(records: PriceRecord[]): PriceRecord[] {
-  return records.filter((record) => record.date && record.date.length >= 7 && (!record.leftOut || record.leftOut.startsWith('Older') || record.leftOut === 'One grade away'))
+  return records.filter((record) => record.date && record.date.length >= 7 && (!record.leftOut || record.leftOut.startsWith('Older') || ['One grade away', 'No grade given'].includes(record.leftOut)))
 }
 
 function niceStep(max: number): number {
@@ -52,12 +52,16 @@ export function SalesChart({ records, median, currency }: { records: PriceRecord
   return (
     <div>
       <ul className="mb-2 flex gap-5 text-sm text-muted">
-        <li className="flex items-center gap-2">
-          <span className="size-2.5 rounded-full bg-copper" /> Counted
-        </li>
-        <li className="flex items-center gap-2">
-          <span className="size-2.5 rounded-full border-2 border-quiet-mark" /> Not counted
-        </li>
+        {records.some((record) => !record.leftOut) && (
+          <li className="flex items-center gap-2">
+            <span className="size-2.5 rounded-full bg-copper" /> In the average
+          </li>
+        )}
+        {records.some((record) => record.leftOut) && (
+          <li className="flex items-center gap-2">
+            <span className="size-2.5 rounded-full border-2 border-quiet-mark" /> Left out of the average
+          </li>
+        )}
       </ul>
       <div ref={frame} className="relative">
         {width > 0 && (

@@ -114,10 +114,24 @@ describe('valueCoin', () => {
     ]
     expect(valueCoin(input({ records: [sale(10)], estimates }))).toMatchObject({ basis: 'catalogue-estimate', headline: { low: 5, mid: 8, high: 15 } })
   })
+  it('lets a recent sale without a grade widen the range, but not set the price', () => {
+    const value = valueCoin(input({ records: [sale(10, { date: '2025-02-01' }), sale(12, { date: '2024-02-01' }), sale(17, { grade: null }), sale(900, { grade: null })] }))
+    expect(value).toMatchObject({ basis: 'older-sales', headline: { mid: 11, high: 17 }, sales: { used: 0, average: null } })
+    expect(value.reasons.join(' ')).toContain('1 recent sale that gave no grade')
+  })
+  it('prefers a real sale without a grade to an asking price', () => {
+    const value = valueCoin(input({ records: [sale(20, { grade: null }), sale(80, { kind: 'asking' })] }))
+    expect(value).toMatchObject({ basis: 'recent-sales', confidence: 'low', headline: { low: 12, mid: 20, high: 28 } })
+  })
+  it('never prices a worn coin above the same coin in better condition', () => {
+    const records = [sale(20, { grade: null }), sale(12, { grade: 'unc', date: '2025-02-01' })]
+    expect(valueCoin(input({ grade: 'f', records })).headline!.mid).toBe(12)
+    expect(valueCoin(input({ grade: 'au', records })).headline!.mid).toBe(12)
+  })
   it('reaches back for older sales, without mixing them into the recent average', () => {
     const value = valueCoin(input({ records: [sale(10), sale(12, { date: '2024-11-04' }), sale(14, { date: '2023' }), sale(90, { date: '2015-01-01' })] }))
     expect(value).toMatchObject({ basis: 'older-sales', confidence: 'low', headline: { mid: 12 }, sales: { used: 1, average: 10 } })
-    expect(value.reasons[0]).toBe('Only 1 sale in the last 12 months, so sales back to 2023 were used (3 in all).')
+    expect(value.reasons[0]).toBe('Only 1 sale in about this grade in the last 12 months, so sales back to 2023 were used (3 in all).')
   })
   it('counts a sale dated only by year when the whole year is recent enough', () => {
     const value = valueCoin(input({ records: [sale(10, { date: '2026' }), sale(12, { date: '2025' })] }))

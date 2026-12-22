@@ -227,11 +227,15 @@ export interface CoinReport {
   valuation: Valuation
   /** Problems worth telling the owner, such as a catalogue that did not answer. */
   warnings: string[]
+  /** A price search still running for this coin. */
+  runningJob?: string | null
 }
 
 // ---------------------------------------------------------------- live progress
 
 export type ProgressEvent =
+  /** Always first. Seconds are sent, not a time, because a phone's clock can differ. */
+  | { type: 'running'; seconds: number }
   | { type: 'step'; step: 'photos' | 'identify' | 'prices' | 'value'; state: 'start' | 'done' | 'skipped'; note?: string }
   | { type: 'action'; text: string }
   | { type: 'done'; coinId: string }
