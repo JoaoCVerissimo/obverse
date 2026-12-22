@@ -1,0 +1,10 @@
+node_modules/
+dist/
+# Your coins, photos and API keys. Never commit this folder.
+data/
+# Test photos are downloaded by `pnpm eval:photos`, see evals/coins.json
+evals/photos/
+evals/results/
+.env*
+.DS_Store
+*.log

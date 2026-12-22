@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { amountAppears, traced, validDate } from '../server/claude/webPrices.ts'
+
+describe('amountAppears', () => {
+  it.each([
+    [1234.5, 'Sold for €1.234,50 today'],
+    [1234.5, 'Realized $1,234.50'],
+    [1200, 'Zuschlag: 1’200 CHF'],
+    [1200, 'Prix : 1 200 €'],
+    [12.5, 'vendu 12,50 €'],
+    [15, 'TTB 12 15 20 SUP'],
+    [9, 'prix 9 €'],
+  ])('finds %d in "%s"', (amount, text) => expect(amountAppears(amount, text)).toBe(true))
+
+  it.each([
+    [125, 'Sold for €12.50'],
+    [60, 'Coin from 1960'],
+    [12, 'lot 312'],
+  ])('does not find %d in "%s"', (amount, text) => expect(amountAppears(amount, text)).toBe(false))
+})
+
+describe('traced', () => {
+  const seen = 'https://www.example.com/lot/77?ref=x\n5 francs 1960 sold for 14,50 €'
+  it('accepts a price whose link and amount were both seen', () => {
+    expect(traced({ url: 'https://example.com/lot/77', amount: 14.5 }, seen)).toBe(true)
+  })
+  it('rejects an invented link, an invented amount and a link that is not a web page', () => {
+    expect(traced({ url: 'https://example.com/lot/78', amount: 14.5 }, seen)).toBe(false)
+    expect(traced({ url: 'https://example.com/lot/77', amount: 25 }, seen)).toBe(false)
+    expect(traced({ url: 'javascript:alert(14.5)', amount: 14.5 }, `${seen} javascript:alert(14.5)`)).toBe(false)
+    expect(traced({ url: 'not a link', amount: 14.5 }, seen)).toBe(false)
+  })
+})
+
+describe('validDate', () => {
+  it('keeps real past dates only', () => {
+    expect(validDate('2026-02-28')).toBe('2026-02-28')
+    expect(validDate('2025')).toBe('2025')
+    expect(validDate('2025-11')).toBe('2025-11')
+    expect(validDate('2025-13')).toBeNull()
+    expect(validDate('2026-02-31')).toBeNull()
+    expect(validDate('2999-01-01')).toBeNull()
+    expect(validDate('March 2026')).toBeNull()
+    expect(validDate(null)).toBeNull()
+  })
+})

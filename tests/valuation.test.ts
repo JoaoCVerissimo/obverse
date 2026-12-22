@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest'
+import type { Grade, PriceRecord } from '../shared/types.ts'
+import { estimateAt, median, monthsBefore, quantile, readMetal, selectSales, valueCoin, type ValuationInput } from '../server/valuation.ts'
+
+const now = new Date('2026-12-22T12:00:00Z')
+
+const sale = (amount: number, extra: Partial<PriceRecord> = {}): PriceRecord => ({
+  source: 'Test Auctions',
+  title: 'Lot',
+  url: 'https://example.com/lot',
+  date: '2026-10-01',
+  grade: 'vf',
+  gradeNote: null,
+  amount,
+  original: { amount, currency: 'EUR' },
+  kind: 'auction',
+  exactIssue: true,
+  leftOut: null,
+  ...extra,
+})
+
+const input = (extra: Partial<ValuationInput> = {}): ValuationInput => ({
+  currency: 'EUR',
+  months: 12,
+  now,
+  grade: 'vf',
+  lowest: 'f',
+  highest: 'xf',
+  gradeConfidence: 'high',
+  identityConfidence: 'high',
+  issueKnown: true,
+  estimates: [],
+  records: [],
+  melt: null,
+  problems: [],
+  droppedUntraced: 0,
+  ...extra,
+})
+const melt = (value: number) => ({ metal: 'silver', pureGrams: 10, pricePerGram: value / 10, value, asOf: now.toISOString() })
+
+describe('statistics', () => {
+  it('interpolates quantiles', () => {
+    expect(quantile([1, 2, 3, 4], 0.5)).toBe(2.5)
+    expect(quantile([5], 0.75)).toBe(5)
+    expect(median([9, 1, 5])).toBe(5)
+  })
+  it('counts months back without skipping a short one', () => {
+    expect(monthsBefore(now, 12)).toBe('2025-12-22')
+    expect(monthsBefore(new Date('2026-03-31T00:00:00Z'), 1)).toBe('2026-02-28')
+  })
+})
+
+describe('readMetal', () => {
+  it.each([
+    ['Silver (.835)', 'silver', 0.835],
+    ['Silver (.925) (.925 silver .075 copper)', 'silver', 0.925],
+    ['Silver 0.720', 'silver', 0.72],
+    ['Gold (.9167) (22 karat)', 'gold', 0.9167],
+    ['Silver (900‰)', 'silver', 0.9],
+  ])('reads %s', (text, metal, fineness) => expect(readMetal(text)).toEqual({ metal, fineness }))
+
+  it.each(['Copper-nickel', 'Nickel clad copper-nickel', 'Silver plated copper', 'Copper-nickel clad copper', 'Billon (.350 silver)', 'Nordic gold', 'Silver', '', null])('gives no metal value to %s', (text) =>
+    expect(readMetal(text)).toBeNull(),
+  )
+})
+
+describe('estimateAt', () => {
+  const estimates = [
+    { grade: 'f' as const, price: 10 },
+    { grade: 'xf' as const, price: 40 },
+  ]
+  it('fills a gap by ratio, not by difference', () => expect(estimateAt(estimates, 'vf')).toEqual({ price: 20, exact: false }))
+  it('uses the nearest grade beyond the ends', () => expect(estimateAt(estimates, 'unc')).toEqual({ price: 40, exact: false }))
+  it('returns null with nothing to go on', () => expect(estimateAt([], 'vf')).toBeNull())
+})
+
+describe('selectSales', () => {
+  const choose = (records: PriceRecord[], grade: Grade = 'vf') => selectSales(records, { grade, months: 12, now, issueKnown: true }).map((record) => record.leftOut)
+
+  it('says why each sale was left out', () => {
+    expect(
+      choose([
+        sale(10),
+        sale(10, { kind: 'asking' }),
+        sale(10, { kind: 'guide' }),
+        sale(10, { exactIssue: false }),
+        sale(10, { date: null }),
+        sale(10, { date: '2025-12-21' }),
+        sale(10, { grade: null }),
+        sale(10, { grade: 'unc' }),
+      ]),
+    ).toEqual([null, 'Asking price, not a sale', 'Price guide, not a sale', 'Another year or mint', 'No date', 'Older than 12 months', 'No grade given', 'Very different condition'])
+  })
+  it('prefers the same grade when there are three or more', () => {
+    expect(choose([sale(10), sale(11), sale(12), sale(30, { grade: 'xf' })])).toEqual([null, null, null, 'One grade away'])
+    expect(choose([sale(10), sale(11), sale(30, { grade: 'xf' })])).toEqual([null, null, null])
+  })
+  it('drops prices far from the rest, only when there are enough to tell', () => {
+    expect(choose([sale(10), sale(11), sale(12), sale(500)])).toEqual([null, null, null, 'Far from the other sales'])
+    expect(choose([sale(10), sale(500)])).toEqual([null, null])
+  })
+})
+
+describe('valueCoin', () => {
+  it('trusts three recent sales over the catalogue', () => {
+    const value = valueCoin(input({ records: [sale(10), sale(12), sale(20)], estimates: [{ grade: 'vf', price: 99 }] }))
+    expect(value).toMatchObject({ basis: 'recent-sales', headline: { low: 10, mid: 12, high: 20 }, confidence: 'medium', sales: { used: 3, average: 14, median: 12 } })
+  })
+  it('uses the catalogue when sales are few, over the whole grade range', () => {
+    const estimates = [
+      { grade: 'f' as const, price: 5 },
+      { grade: 'vf' as const, price: 8 },
+      { grade: 'xf' as const, price: 15 },
+    ]
+    expect(valueCoin(input({ records: [sale(10)], estimates }))).toMatchObject({ basis: 'catalogue-estimate', headline: { low: 5, mid: 8, high: 15 } })
+  })
+  it('reaches back for older sales, without mixing them into the recent average', () => {
+    const value = valueCoin(input({ records: [sale(10), sale(12, { date: '2024-11-04' }), sale(14, { date: '2023' }), sale(90, { date: '2015-01-01' })] }))
+    expect(value).toMatchObject({ basis: 'older-sales', confidence: 'low', headline: { mid: 12 }, sales: { used: 1, average: 10 } })
+    expect(value.reasons[0]).toBe('Only 1 sale in the last 12 months, so sales back to 2023 were used (3 in all).')
+  })
+  it('counts a sale dated only by year when the whole year is recent enough', () => {
+    const value = valueCoin(input({ records: [sale(10, { date: '2026' }), sale(12, { date: '2025' })] }))
+    expect(value.sales).toMatchObject({ used: 1, average: 10 })
+  })
+  it('keeps asking prices out of the average but can fall back on them, marked low', () => {
+    const value = valueCoin(input({ records: [sale(30, { kind: 'asking' }), sale(50, { kind: 'asking' })] }))
+    expect(value).toMatchObject({ basis: 'web-prices', confidence: 'low', headline: { mid: 40 }, sales: { used: 0, average: null } })
+  })
+  it('never values a coin below its metal', () => {
+    const cheap = valueCoin(input({ records: [sale(4), sale(5), sale(6)], melt: melt(14) }))
+    expect(cheap.headline).toEqual({ low: 14, mid: 14, high: 14 })
+    expect(cheap.reasons.join(' ')).toContain('silver alone is worth more')
+    const straddling = valueCoin(input({ records: [sale(10), sale(20), sale(30)], melt: melt(14) }))
+    expect(straddling.headline).toEqual({ low: 14, mid: 20, high: 30 })
+  })
+  it('falls back to metal, then to nothing', () => {
+    expect(valueCoin(input({ melt: melt(14) }))).toMatchObject({ basis: 'metal-only', confidence: 'low', headline: { mid: 14 } })
+    expect(valueCoin(input())).toMatchObject({ basis: 'none', headline: null })
+  })
+  it('is only as sure as the weakest step', () => {
+    const records = Array.from({ length: 9 }, (_, index) => sale(10 + index))
+    expect(valueCoin(input({ records })).confidence).toBe('high')
+    expect(valueCoin(input({ records, identityConfidence: 'low' })).confidence).toBe('low')
+    expect(valueCoin(input({ records, issueKnown: false })).confidence).toBe('low')
+    expect(valueCoin(input({ records, problems: ['cleaned'] }))).toMatchObject({ confidence: 'medium' })
+  })
+})
