@@ -15,10 +15,12 @@ Read what is on the coin before deciding what it is: legends, denomination, date
 Use the zoom tool on the date and on the mint mark area every time, even when you think you can read them. One digit or one letter can change the price a hundredfold, and the same design was often struck in different metals in different years.
 ${
   hasCatalogue
-    ? `Then find the coin in the Numista catalogue with the search tool, and open the most likely type to check the date range, metal, size and lettering against the photos. Search in English with denomination and country, for example "5 francs Semeuse France". If nothing fits, try other words, the ruler's name or the year. Choose the issue whose year, mint letter and variety match the coin. Report catalogue ids only when a tool returned them. If no entry truly fits, leave the ids null.`
+    ? `Then find the coin in the Numista catalogue with the search tool, and open the most likely type to check the date range, metal, size and lettering against the photos. Search in English with denomination and country, for example "5 francs Semeuse France". If nothing fits, try other words, the ruler's name or the year. Choose the issue whose year, mint letter, variety and finish (ordinary or proof) match the coin. Report catalogue ids only when a tool returned them. If no entry truly fits, leave the ids null.`
     : `No catalogue is connected, so leave every Numista id null. Use web search when you are not certain of the type, metal, weight or mintage. One or two searches are normally enough, and none are needed for a coin you know well.`
 }
+Many older types never had a date: then leave the year null and mark the coin as undated.
 If the date or mint mark cannot be read, say so with null. Never fill in a likely one.
+Commemorative and collector coins are often made in two or three versions with the same design and date: ordinary coins in base metal, and proofs or special issues in silver or gold. Decide from what you see. Mirror-like fields behind a frosted design mean a proof. If nothing points to a special version, choose the ordinary one. Either way list the other versions among the alternatives with the weight or colour that separates them, and add that test to the checks.
 
 # Specifications
 ${hasCatalogue ? 'Take them from the catalogue entry you chose.' : 'Give the official figures for this type.'} They describe the coin as issued. Leave unknown values null. If the owner measured the coin, compare: a clear difference from the official weight or diameter points to another type, heavy wear or a copy.
@@ -104,8 +106,12 @@ function coinTools(photos: Record<Side, Buffer>, catalogue: NumistaSession | nul
   return { list: [zoom, search, open], names: ['zoom', 'search_catalogue', 'open_catalogue_entry'] }
 }
 
-function ownerText(owner: OwnerInput): string {
+export function ownerText(owner: OwnerInput, earlier: Appraisal | null): string {
   const known = [owner.weightGrams && `Weight measured by the owner: ${owner.weightGrams} g`, owner.diameterMm && `Diameter measured by the owner: ${owner.diameterMm} mm`, owner.note && `Owner's note: ${owner.note}`].filter(Boolean)
+  if (earlier) {
+    const { title, issuer, year } = earlier.identity
+    known.unshift(`An earlier examination of these photos answered: ${[title, issuer, year].filter(Boolean).join(', ')}. The owner asked for a second look. Start afresh from the photos, and use what the owner adds here as a clue, not as proof.`)
+  }
   return known.length > 0 ? `\n\n${known.join('\n')}` : ''
 }
 
@@ -113,6 +119,8 @@ export async function appraise(input: {
   settings: Settings
   photos: Record<Side, Buffer>
   owner: OwnerInput
+  /** The answer to look at again, if this is a second examination. */
+  earlier?: Appraisal | null
   catalogue: NumistaSession | null
   signal: AbortSignal
   onAction: (text: string) => void
@@ -124,7 +132,7 @@ export async function appraise(input: {
     image(front),
     { type: 'text', text: 'BACK photo:' },
     image(back),
-    { type: 'text', text: `Examine this coin.${ownerText(input.owner)}` },
+    { type: 'text', text: `Examine this coin.${ownerText(input.owner, input.earlier ?? null)}` },
   ]
   const { list, names } = coinTools(input.photos, input.catalogue)
 

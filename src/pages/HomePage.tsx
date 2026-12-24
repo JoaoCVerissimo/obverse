@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { GRADE_INFO, type Coin } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import { ErrorNotice } from '../components/Notice.tsx'
+import { OwnerFields } from '../components/OwnerFields.tsx'
 import { PhotoWell } from '../components/PhotoWell.tsx'
 import { photoUrl } from '../format.ts'
 import { go, Link } from '../router.tsx'
@@ -51,18 +52,7 @@ function NewCoin() {
       </section>
 
       <div className="mt-4 grid items-end gap-4 sm:grid-cols-[1fr_1fr_2fr_auto]">
-        <label className="block text-[15px] font-medium">
-          Weight in g <span className="font-normal text-muted">(optional)</span>
-          <input name="weight" inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" title="A number, such as 12 or 11.95" className="field mt-1" />
-        </label>
-        <label className="block text-[15px] font-medium">
-          Diameter in mm <span className="font-normal text-muted">(optional)</span>
-          <input name="diameter" inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" title="A number, such as 29 or 28.9" className="field mt-1" />
-        </label>
-        <label className="block text-[15px] font-medium">
-          Anything you know about it <span className="font-normal text-muted">(optional)</span>
-          <input name="note" maxLength={500} className="field mt-1" />
-        </label>
+        <OwnerFields />
         <button type="submit" disabled={!ready || sending} className="button-main px-6">
           {sending ? 'Sending photos…' : 'Examine coin'}
         </button>
