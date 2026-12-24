@@ -16,7 +16,7 @@ const { catalogueEntry, issueLabel, NumistaSession, plainText } = await import('
 const { updateSettings } = await import('../server/settings.ts')
 const { tidy } = await import('../server/claude/appraise.ts')
 
-const app = createApp({ port: 4747, startPhoneAccess: async () => ({ url: 'http://x', qr: '<svg/>' }) })
+const app = createApp({ port: 4747, startPhoneAccess: async () => ({ url: 'http://x', qr: '<svg/>', kept: false }) })
 type Init = RequestInit & { headers?: Record<string, string> }
 const call = (path: string, init: Init = {}, via: 'computer' | 'phone' = 'computer') =>
   app.fetch(new Request(`http://localhost:4747${path}`, { ...init, headers: { host: 'localhost:4747', ...init.headers } }), { via })

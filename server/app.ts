@@ -4,11 +4,11 @@ import { bodyLimit } from 'hono/body-limit'
 import { getCookie, setCookie } from 'hono/cookie'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
-import { CURRENCIES, GRADES, type CoinReport, type OwnerInput, type ProgressEvent } from '../shared/types.ts'
+import { CURRENCIES, GRADES, type CoinReport, type OwnerInput, type PhoneAccess, type ProgressEvent } from '../shared/types.ts'
 import { UserError } from './errors.ts'
 import { getJob, runningJobFor, startEvaluation, startWebPrices, type Job } from './evaluate.ts'
 import { testNumistaKey } from './numista.ts'
-import { isPhoneToken, PHONE_COOKIE, phoneAccess, phoneOrigin, stopPhone, type PhoneAccess } from './phone.ts'
+import { isPhoneToken, keepPhone, PHONE_COOKIE, phoneAccess, phoneOrigin, stopPhone } from './phone.ts'
 import { deletePhotos, MAX_UPLOAD_BYTES, normalisePhoto, readPhoto } from './photos.ts'
 import { buildReport } from './report.ts'
 import { getSettings, publicSettings, updateSettings, type Settings } from './settings.ts'
@@ -99,7 +99,8 @@ export function createApp(options: AppOptions) {
 
   app.get('/pair', (c) => {
     if (c.env.via !== 'phone' || !isPhoneToken(c.req.query('token'))) return c.text('This code is no longer valid. Scan the one on your computer again.', 403)
-    setCookie(c, PHONE_COOKIE, c.req.query('token')!, { httpOnly: true, sameSite: 'Lax', path: '/', maxAge: 2 * 60 * 60 })
+    // The server decides how long the token lasts, so the cookie only has to outlive it.
+    setCookie(c, PHONE_COOKIE, c.req.query('token')!, { httpOnly: true, sameSite: 'Lax', path: '/', maxAge: 365 * 24 * 60 * 60 })
     return c.redirect('/')
   })
 
@@ -139,6 +140,10 @@ export function createApp(options: AppOptions) {
   api.post('/phone', async (c) => {
     onlyOnComputer(c)
     return c.json(await options.startPhoneAccess())
+  })
+  api.patch('/phone', async (c) => {
+    onlyOnComputer(c)
+    return c.json(keepPhone((await read(c, z.object({ keep: z.boolean() }))).keep))
   })
   api.delete('/phone', (c) => {
     onlyOnComputer(c)

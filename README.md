@@ -15,6 +15,24 @@ pnpm start
 
 Then open <http://localhost:4747>. To take the photos with your phone, open **Settings** and choose **Connect a phone**.
 
+## On your phone
+
+Obverse still runs on your computer. The phone takes the photos and shows the result, and both must be on the same Wi-Fi.
+
+- **In any phone's browser:** scan the code that **Connect a phone** shows. It works for 2 hours.
+- **With the Android app:** tick **Keep my phone connected**, then scan the code in the app. From then on you only open the app. It needs Android 10 or newer.
+
+To build the app, open the `android` folder in [Android Studio](https://developer.android.com/studio) and run it on your phone. Without Android Studio, with Java 17 or newer and the Android SDK:
+
+```sh
+cd android
+./gradlew installRelease
+```
+
+The connection between the two is not encrypted, so use it only on a Wi-Fi you trust.
+
+If your router gives your computer a new address, the phone cannot find it. **Settings** then offers a new code to scan. Many routers can reserve an address for a computer, which prevents this.
+
 ## How it works
 
 1. **Identify and grade.** A Claude agent looks at both photos, zooms in on dates, mint marks and worn areas, and searches the catalogue. It returns the coin, its specifications and a grade with the lowest and highest grade the photos allow.

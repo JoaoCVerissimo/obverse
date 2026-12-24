@@ -256,6 +256,16 @@ export type ProgressEvent =
   | { type: 'done'; coinId: string }
   | { type: 'error'; message: string; hint?: string }
 
+// ---------------------------------------------------------------- phone
+
+export interface PhoneAccess {
+  /** The link in the QR code. Null while this computer is not at the address the phone knows. */
+  url: string | null
+  qr: string | null
+  /** Stays on until the owner turns it off, instead of for two hours. */
+  kept: boolean
+}
+
 // ---------------------------------------------------------------- settings
 
 export interface PublicSettings {

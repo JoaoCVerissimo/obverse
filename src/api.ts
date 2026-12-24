@@ -1,4 +1,4 @@
-import type { Coin, CoinReport, Grade, ProgressEvent, PublicSettings } from '../shared/types.ts'
+import type { Coin, CoinReport, Grade, PhoneAccess, ProgressEvent, PublicSettings } from '../shared/types.ts'
 
 export class ApiError extends Error {
   readonly hint: string | undefined
@@ -22,10 +22,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 const send = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }) })
 
-export interface PhoneAccess {
-  url: string
-  qr: string
-}
 export interface CorrectionPatch {
   grade?: Grade | null
   numistaTypeId?: number | null
@@ -47,6 +43,7 @@ export const api = {
   stop: (jobId: string) => request<{ stopped: true }>(`/jobs/${jobId}`, send('DELETE')),
   phone: () => request<PhoneAccess | null>('/phone'),
   startPhone: () => request<PhoneAccess>('/phone', send('POST')),
+  keepPhone: (keep: boolean) => request<PhoneAccess>('/phone', send('PATCH', { keep })),
   stopPhone: () => request<null>('/phone', send('DELETE')),
 }
 
