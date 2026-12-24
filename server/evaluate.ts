@@ -22,6 +22,8 @@ export interface Job {
   startedAt: number
   /** Known once the coin is saved. */
   coinId: string | null
+  /** Examines a saved coin again. */
+  secondLook: boolean
   report: CoinReport | null
   listeners: Set<() => void>
   controller: AbortController
@@ -33,11 +35,11 @@ export const runningJobFor = (coinId: string) => [...jobs.values()].find((job) =
 
 type Emit = (event: ProgressEvent) => void
 
-function startJob(work: (emit: Emit, signal: AbortSignal, job: Job) => Promise<CoinReport>, coinId: string | null = null): Job {
+function startJob(work: (emit: Emit, signal: AbortSignal, job: Job) => Promise<CoinReport>, coinId: string | null = null, secondLook = false): Job {
   if ([...jobs.values()].filter((job) => !job.finished).length >= MAX_RUNNING) {
     throw new UserError(`${MAX_RUNNING} coins are already being examined.`, { hint: 'Wait for one to finish.', status: 429 })
   }
-  const job: Job = { id: randomUUID(), events: [], finished: false, startedAt: Date.now(), coinId, report: null, listeners: new Set(), controller: new AbortController() }
+  const job: Job = { id: randomUUID(), events: [], finished: false, startedAt: Date.now(), coinId, secondLook, report: null, listeners: new Set(), controller: new AbortController() }
   jobs.set(job.id, job)
   const emit: Emit = (event) => {
     job.events.push(event)
@@ -76,7 +78,9 @@ async function addWebPrices(coin: Coin, emit: Emit, signal: AbortSignal): Promis
 /** Examines a new coin, or looks again at a saved one with what its owner has added. */
 export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput, earlier: Coin | null = null): Job {
   const running = earlier && runningJobFor(earlier.id)
-  if (running) return running
+  if (running?.secondLook) return running
+  // Joining the search would drop what the owner just typed without a word.
+  if (running) throw new UserError('Prices are being searched for this coin.', { hint: 'Wait until that finishes, or stop it, then examine the coin again.', status: 409 })
   return startJob(async (emit, signal, job) => {
     const settings = getSettings()
     const catalogue = settings.numistaKey ? new NumistaSession(settings.numistaKey) : null
@@ -129,7 +133,7 @@ export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput,
     if (failure) report = { ...report, warnings: [...report.warnings, failure] }
     emit({ type: 'step', step: 'prices', state: 'done' })
     return report
-  }, earlier?.id ?? null)
+  }, earlier?.id ?? null, earlier !== null)
 }
 
 /** Asked for by hand, to add web prices to a saved coin. */

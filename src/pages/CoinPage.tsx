@@ -8,7 +8,7 @@ import { chartRecords, SalesChart } from '../components/SalesChart.tsx'
 import { BASIS_TEXT, CONFIDENCE_TEXT, money, number, photoUrl, saleDate } from '../format.ts'
 import { go, Link } from '../router.tsx'
 
-export function CoinPage({ coinId, fresh, onReport }: { coinId: string; fresh: CoinReport | null; onReport: (report: CoinReport) => void }) {
+export function CoinPage({ coinId, fresh, onReport }: { coinId: string; fresh: CoinReport | null; onReport: (report: CoinReport | null) => void }) {
   const [report, setReport] = useState(fresh)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -31,10 +31,16 @@ export function CoinPage({ coinId, fresh, onReport }: { coinId: string; fresh: C
       setBusy(false)
     }
   }
+  /** The report on this page is about to be replaced, so coming back must fetch the new one. */
+  const follow = (jobId: string) => {
+    go(`/examine/${jobId}`)
+    onReport(null)
+  }
   const searchWeb = async () => {
     setBusy(true)
     try {
-      go(`/examine/${(await api.searchWeb(coinId)).jobId}`)
+      // Following a search must never start another one, even if it has ended since this page was opened.
+      follow(report?.runningJob ?? (await api.searchWeb(coinId)).jobId)
     } catch (caught) {
       setError(caught)
       setBusy(false)
@@ -110,7 +116,7 @@ export function CoinPage({ coinId, fresh, onReport }: { coinId: string; fresh: C
         <Identity report={report} busy={busy} onCorrect={correct} />
       </div>
 
-      <Again report={report} />
+      <Again report={report} onStarted={follow} />
 
       <Sales records={valuation.sales.records} report={report} />
 
@@ -334,7 +340,7 @@ function Identity({ report, busy, onCorrect }: { report: CoinReport; busy: boole
 }
 
 /** The way to correct a coin without a catalogue: say what you know and let the agent look again. */
-function Again({ report }: { report: CoinReport }) {
+function Again({ report, onStarted }: { report: CoinReport; onStarted: (jobId: string) => void }) {
   const { coin } = report
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState(false)
@@ -345,7 +351,7 @@ function Again({ report }: { report: CoinReport }) {
     setSending(true)
     setError(null)
     try {
-      go(`/examine/${(await api.examineAgain(coin.id, new FormData(event.currentTarget))).jobId}`)
+      onStarted((await api.examineAgain(coin.id, new FormData(event.currentTarget))).jobId)
     } catch (caught) {
       setError(caught)
       setSending(false)

@@ -11,7 +11,7 @@ const appraise = vi.fn()
 vi.mock('../server/claude/appraise.ts', async (original) => ({ ...(await original<object>()), appraise: (input: unknown) => appraise(input) }))
 const researchPrices = vi.fn()
 vi.mock('../server/claude/webPrices.ts', async (original) => ({ ...(await original<object>()), researchPrices: (input: unknown) => researchPrices(input) }))
-const { startEvaluation } = await import('../server/evaluate.ts')
+const { startEvaluation, startWebPrices } = await import('../server/evaluate.ts')
 const { ownerText } = await import('../server/claude/appraise.ts')
 const { deleteCoin, getCoin, saveCoin } = await import('../server/store.ts')
 
@@ -98,6 +98,16 @@ it('does not start a second examination of the same coin', async () => {
   const job = startEvaluation(photos, owner, saved)
   expect(startEvaluation(photos, owner, saved)).toBe(job)
   await finished(job)
+})
+
+it('refuses a second look while prices are searched, instead of losing what the owner typed', async () => {
+  appraise.mockResolvedValue({ output: appraisal('New'), run })
+  // By hand for a saved coin, and as the last step for a new one.
+  const byHand = startWebPrices('coin')
+  await duringPriceSearch(byHand, () => expect(() => startEvaluation(photos, owner, saved)).toThrow('Prices are being searched'))
+  researchPrices.mockClear()
+  const first = startEvaluation(photos, owner)
+  await duringPriceSearch(first, () => expect(() => startEvaluation(photos, owner, getCoin(first.coinId!))).toThrow('Prices are being searched'))
 })
 
 it('tells the agent what was answered before and what the owner adds', () => {
