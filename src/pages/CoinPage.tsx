@@ -230,7 +230,7 @@ function Specs({ report }: { report: CoinReport }) {
   const { specs, identity } = coin.appraisal
   const mintage = catalogue ? catalogue.mintage : specs.mintage
   const rows: [string, string | null | undefined][] = [
-    ['Strike', identity.strike === 'proof' ? 'Proof, made for collectors' : null],
+    ['Strike', report.strike === 'proof' ? 'Proof, made for collectors' : null],
     ['Metal', catalogue?.composition ?? specs.composition],
     ['Weight', unit(catalogue?.weight ?? specs.weightGrams, 'g')],
     ['Diameter', unit(catalogue?.diameter ?? specs.diameterMm, 'mm')],

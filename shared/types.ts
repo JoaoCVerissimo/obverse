@@ -207,6 +207,8 @@ export interface Coin {
   /** Prices found on the web by the agent. Catalogue prices are never saved (see README, "Numista's licence"). */
   webPrices: WebPrice[]
   webPricesAt: string | null
+  /** The catalogue ids that search was for. Missing on older coins, which were always searched as the agent saw them. */
+  webPricesFor?: { typeId: number | null; issueId: number | null }
   run: RunInfo
 }
 
@@ -235,6 +237,8 @@ export interface WebPrice {
 export interface CoinReport {
   coin: Coin
   catalogue: CatalogueEntry | null
+  /** As the agent saw it, or as the catalogue says for a coin the owner chose. */
+  strike: Strike
   valuation: Valuation
   /** Problems worth telling the owner, such as a catalogue that did not answer. */
   warnings: string[]
