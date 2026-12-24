@@ -9,10 +9,11 @@ delete process.env.NUMISTA_API_KEY
 
 const appraise = vi.fn()
 vi.mock('../server/claude/appraise.ts', async (original) => ({ ...(await original<object>()), appraise: (input: unknown) => appraise(input) }))
-vi.mock('../server/claude/webPrices.ts', async (original) => ({ ...(await original<object>()), researchPrices: async () => ({ output: { prices: [], dropped: 0 }, run }) }))
+const researchPrices = vi.fn()
+vi.mock('../server/claude/webPrices.ts', async (original) => ({ ...(await original<object>()), researchPrices: (input: unknown) => researchPrices(input) }))
 const { startEvaluation } = await import('../server/evaluate.ts')
 const { ownerText } = await import('../server/claude/appraise.ts')
-const { getCoin, saveCoin } = await import('../server/store.ts')
+const { deleteCoin, getCoin, saveCoin } = await import('../server/store.ts')
 
 const run = { model: 'm', billing: 'plan' as const, seconds: 1, apiCostUsd: 0, turns: 1 }
 const appraisal = (title: string) =>
@@ -30,7 +31,23 @@ const finished = async (job: ReturnType<typeof startEvaluation>) => {
   await vi.waitFor(() => expect(job.finished).toBe(true))
   return job.events.at(-1)
 }
-beforeEach(() => saveCoin(saved))
+const noPrices = { output: { prices: [], dropped: 0 }, run }
+/** Holds the price search open, so a test can act while it runs. */
+const duringPriceSearch = async (job: ReturnType<typeof startEvaluation>, act: () => void) => {
+  let finish = () => {}
+  researchPrices.mockImplementation(({ signal }: { signal: AbortSignal }) => new Promise((resolve, reject) => {
+    finish = () => resolve(noPrices)
+    signal.addEventListener('abort', () => reject(new Error('stopped')))
+  }))
+  await vi.waitFor(() => expect(researchPrices).toHaveBeenCalled())
+  act()
+  finish()
+  return finished(job)
+}
+beforeEach(() => {
+  saveCoin(saved)
+  researchPrices.mockReset().mockResolvedValue(noPrices)
+})
 
 it('replaces the saved coin, keeping its place in the collection', async () => {
   appraise.mockResolvedValue({ output: appraisal('Silver'), run })
@@ -44,6 +61,36 @@ it('changes nothing when the second look fails', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   expect(await finished(startEvaluation(photos, owner, saved))).toMatchObject({ type: 'error' })
   expect(getCoin('coin')).toMatchObject(saved)
+})
+
+it('changes nothing when the second look is stopped during the price search', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  appraise.mockResolvedValue({ output: appraisal('Silver'), run })
+  const job = startEvaluation(photos, owner, saved)
+  expect(await duringPriceSearch(job, () => job.controller.abort())).toMatchObject({ type: 'error' })
+  expect(getCoin('coin')).toMatchObject(saved)
+})
+
+it('keeps the second look when only its price search fails', async () => {
+  appraise.mockResolvedValue({ output: appraisal('Silver'), run })
+  researchPrices.mockRejectedValue(new Error('no answer'))
+  expect(await finished(startEvaluation(photos, owner, saved))).toMatchObject({ type: 'done' })
+  expect(getCoin('coin')).toMatchObject({ appraisal: { identity: { title: 'Silver' } } })
+})
+
+it('keeps a correction made to a new coin while its prices are searched', async () => {
+  appraise.mockResolvedValue({ output: appraisal('New'), run })
+  const job = startEvaluation(photos, owner)
+  await duringPriceSearch(job, () => saveCoin({ ...getCoin(job.coinId!)!, correction: { grade: 'f', numistaTypeId: null, numistaIssueId: null } }))
+  expect(getCoin(job.coinId!)).toMatchObject({ correction: { grade: 'f' } })
+  expect(job.report).toMatchObject({ coin: { correction: { grade: 'f' } } })
+})
+
+it('does not bring back a new coin deleted while its prices are searched', async () => {
+  appraise.mockResolvedValue({ output: appraisal('New'), run })
+  const job = startEvaluation(photos, owner)
+  expect(await duringPriceSearch(job, () => deleteCoin(job.coinId!))).toMatchObject({ type: 'error', message: expect.stringContaining('deleted') })
+  expect(getCoin(job.coinId!)).toBeNull()
 })
 
 it('does not start a second examination of the same coin', async () => {

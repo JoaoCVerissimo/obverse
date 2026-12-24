@@ -87,8 +87,6 @@ export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput,
     if (!appraisal.photos.sameCoin) throw new UserError('The two photos show different coins.', { hint: 'Take the front and back of the same coin.' })
     emit({ type: 'step', step: 'identify', state: 'done', note: [appraisal.identity.title, appraisal.identity.year].filter(Boolean).join(', ') })
 
-    if (earlier && !getCoin(earlier.id)) throw new UserError('This coin was deleted during the examination.', { status: 404 })
-    // The new answer replaces the old one only here, so a second look that fails or is stopped changes nothing.
     let coin: Coin = {
       id: earlier?.id ?? randomUUID(),
       createdAt: earlier?.createdAt ?? new Date().toISOString(),
@@ -99,25 +97,36 @@ export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput,
       webPricesAt: null,
       run,
     }
-    // Saved before prices, so a later failure never loses the paid part.
-    if (!earlier) await savePhotos(coin.id, photos)
-    saveCoin(coin)
+    // A new coin is saved before prices, so a later failure never loses the paid part.
+    // A second look is saved only at the end, so stopping it keeps the first one whole.
+    if (!earlier) {
+      await savePhotos(coin.id, photos)
+      saveCoin(coin)
+    }
     job.coinId = coin.id
 
     emit({ type: 'step', step: 'prices', state: 'start' })
     let report = await buildReport(coin, settings, catalogue)
+    const searching = !hasPrice(report)
     let dropped = 0
-    if (!hasPrice(report)) {
+    let failure: string | null = null
+    if (searching) {
       try {
         ;({ coin, dropped } = await addWebPrices(coin, emit, signal))
-        saveCoin(coin)
-        report = await buildReport(coin, settings, catalogue, dropped)
       } catch (error) {
         if (signal.aborted) throw error
-        const reason = error instanceof UserError ? error.message : 'The web search failed.'
-        report = { ...report, warnings: [...report.warnings, `${reason} Prices from the web are missing.`] }
+        failure = `${error instanceof UserError ? error.message : 'The web search failed.'} Prices from the web are missing.`
       }
     }
+
+    // The coin may have been corrected or deleted while the search ran.
+    const latest = getCoin(coin.id)
+    if (!latest) throw new UserError('This coin was deleted during the examination.', { status: 404 })
+    // Corrections to an earlier answer say nothing about the new one.
+    if (!earlier) coin = { ...coin, correction: latest.correction }
+    saveCoin(coin)
+    if (searching) report = await buildReport(coin, settings, catalogue, dropped)
+    if (failure) report = { ...report, warnings: [...report.warnings, failure] }
     emit({ type: 'step', step: 'prices', state: 'done' })
     return report
   }, earlier?.id ?? null)
