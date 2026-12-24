@@ -127,6 +127,8 @@ export interface ValuationInput {
   records: PriceRecord[]
   melt: Valuation['melt']
   faceValue: number | null
+  /** False while no search for collector prices has finished. That is not the same as finding nothing. */
+  searched: boolean
   /** Damage beyond normal wear, in words. */
   problems: string[]
   droppedUntraced: number
@@ -276,7 +278,7 @@ export function valueCoin(input: ValuationInput): Valuation {
     if (!headline) {
       basis = floor.basis
       headline = { low: floor.value, mid: floor.value, high: floor.value }
-      reasons.push(`No collector prices were found. ${floor.alone}`)
+      reasons.push(`${input.searched ? 'No collector prices were found.' : 'The search for collector prices has not finished.'} ${floor.alone}`)
     } else if (headline.mid < floor.value) {
       headline = { low: Math.max(headline.low, floor.value), mid: floor.value, high: Math.max(headline.high, floor.value) }
       reasons.push(floor.above)

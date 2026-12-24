@@ -84,7 +84,7 @@ export async function researchPrices(input: {
         type: 'text',
         text: [
           `Coin: ${identity.title}, ${identity.issuer}`,
-          `Year: ${identity.year ?? (identity.undated ? 'none, this type is undated, so match ruler, type and mint' : 'not readable')}${identity.mintMark ? `, mint mark ${identity.mintMark}` : ''}`,
+          `Year: ${identity.year ?? (identity.undated ? 'none, because this type never had a date. exactIssue is true for it when ruler, type and mint match' : 'not readable')}${identity.mintMark ? `, mint mark ${identity.mintMark}` : ''}`,
           `Metal: ${specs.composition ?? 'unknown'}`,
           `Condition: about ${GRADE_INFO[condition.grade].name} (${GRADE_INFO[condition.grade].short})`,
           `The owner reads prices in ${input.currency}.`,

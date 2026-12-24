@@ -12,6 +12,7 @@ const coin = (identity: object, extra: { concern?: string; webPrices?: WebPrice[
     owner: { weightGrams: null, diameterMm: null, note: null },
     correction: { grade: null, numistaTypeId: null, numistaIssueId: null },
     webPrices: extra.webPrices ?? [],
+    webPricesAt: '2026-01-01',
     appraisal: {
       identity: { title: '2 Euro', issuer: 'Portugal', denomination: '2 euro', year: '2016', undated: false, numistaTypeId: null, numistaIssueId: null, confidence: 'high', ...identity },
       specs: { metal: 'none', fineness: null, weightGrams: 8.5, diameterMm: 25.75 },
@@ -23,6 +24,13 @@ const coin = (identity: object, extra: { concern?: string; webPrices?: WebPrice[
 it('gives a euro coin without prices its face value, unless it may be a copy', async () => {
   expect((await buildReport(coin({}), settings)).valuation).toMatchObject({ basis: 'face-value', headline: { mid: 2 } })
   expect((await buildReport(coin({}, { concern: 'Wrong lettering' }), settings)).valuation).toMatchObject({ basis: 'none', headline: null })
+})
+
+it('does not say that nothing was found when the search never finished', async () => {
+  const reasons = async (webPricesAt: string | null) => (await buildReport({ ...coin({}), webPricesAt }, settings)).valuation.reasons.join(' ')
+  expect(await reasons('2026-01-01')).toContain('No collector prices were found.')
+  expect(await reasons(null)).toContain('The search for collector prices has not finished.')
+  expect(await reasons(null)).not.toContain('were found')
 })
 
 it('does not hold a missing date against a type that never had one', async () => {

@@ -130,6 +130,7 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
       records: [...auctionRecords, ...webRecords].filter((record) => record !== null),
       melt,
       faceValue: face,
+      searched: Boolean(coin.webPricesAt) || catalogue !== null,
       problems: condition.problems.map((problem) => problem.kind.replace('-', ' ')),
       droppedUntraced,
     }),

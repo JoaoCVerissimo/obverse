@@ -33,6 +33,7 @@ const input = (extra: Partial<ValuationInput> = {}): ValuationInput => ({
   records: [],
   melt: null,
   faceValue: null,
+  searched: true,
   problems: [],
   droppedUntraced: 0,
   ...extra,

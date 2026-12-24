@@ -164,7 +164,7 @@ function Value({ report, busy, onSearchWeb }: { report: CoinReport; busy: boolea
   const { valuation, coin } = report
   const { headline, sales, melt, currency } = valuation
   // The search was stopped or failed. That is not the same as finding nothing.
-  const neverSearched = !headline && !coin.webPricesAt && !report.catalogue
+  const neverSearched = !coin.webPricesAt && !report.catalogue && ['none', 'metal-only', 'face-value'].includes(valuation.basis)
   return (
     <section className="card">
       <h2 className="text-lg font-bold">Value</h2>
@@ -200,7 +200,7 @@ function Value({ report, busy, onSearchWeb }: { report: CoinReport; busy: boolea
       </dl>
 
       <ul className="mt-5 list-disc space-y-1 pl-5 text-[15px]">
-        {neverSearched && !report.runningJob ? <li>The search for prices did not finish.</li> : neverSearched ? null : valuation.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+        {headline || !neverSearched ? valuation.reasons.map((reason) => <li key={reason}>{reason}</li>) : report.runningJob ? null : <li>The search for prices did not finish.</li>}
         {valuation.droppedUntraced > 0 && <li>{valuation.droppedUntraced === 1 ? '1 web price was' : `${valuation.droppedUntraced} web prices were`} dropped because no page confirmed it.</li>}
       </ul>
       {report.runningJob && <p className="mt-5 text-[15px]">A price search is running for this coin.</p>}
