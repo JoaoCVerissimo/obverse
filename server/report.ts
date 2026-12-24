@@ -80,7 +80,7 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
   let sales: NumistaSale[] = []
   if (numista && typeId !== null) {
     try {
-      catalogue = await catalogueEntry(numista, typeId, issueId)
+      catalogue = await catalogueEntry(numista, typeId, issueId, coin.correction.numistaTypeId !== null)
       ;({ estimates, sales } = await cataloguePrices(numista, typeId, catalogue.issueId, currency))
     } catch (error) {
       warnings.push(`${messageOf(error, 'The catalogue could not be read.')} Catalogue prices are missing from this page.`)

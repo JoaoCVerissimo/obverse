@@ -275,7 +275,7 @@ function Identity({ report, busy, onCorrect }: { report: CoinReport; busy: boole
       </ul>
       {notes && <p className="mt-4 text-[15px]">{notes}</p>}
 
-      {catalogue && catalogue.issues.length > 1 && (
+      {catalogue && catalogue.issues.length > (coin.correction.numistaTypeId ? 1 : 0) && (
         <label className="mt-5 block text-[15px] font-semibold">
           Year and mint
           <select disabled={busy} className="field mt-1 font-normal" value={catalogue.issueId ?? ''} onChange={(event) => onCorrect({ numistaIssueId: event.target.value ? Number(event.target.value) : null })}>
