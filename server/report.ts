@@ -21,7 +21,8 @@ export const effectiveGrade = (coin: Coin): Grade => coin.correction.grade ?? co
 async function saleRecord(sale: NumistaSale, issueId: number | null, currency: Currency): Promise<PriceRecord | null> {
   if (!sale.price) return null
   const amount = sale.price.converted_amount ?? (await convert(sale.price.amount, sale.price.currency, currency).catch(() => null))
-  if (amount === null) return null
+  // A price of 0 means the lot did not sell or the price is missing.
+  if (amount === null || amount <= 0) return null
   const premium = sale.price.premium_included === false ? 'before buyer’s premium' : null
   return {
     source: sale.auction_house.name,

@@ -206,6 +206,27 @@ describe('valueCoin', () => {
     expect(value).toMatchObject({ basis: 'older-sales', confidence: 'low', headline: { mid: 30 }, sales: { used: 0 } })
     expect(value.reasons.join(' ')).toContain('3 older sales that gave no grade')
   })
+  it('takes worse coins only as a minimum when there are asking prices', () => {
+    const offers = [sale(500, { kind: 'asking', grade: 'unc', date: null }), sale(520, { kind: 'asking', grade: 'unc', date: null })]
+    expect(valueCoin(input({ grade: 'unc', records: [sale(10, { grade: 'g' }), ...offers] }))).toMatchObject({ basis: 'web-prices', headline: { mid: 510 } })
+  })
+  it('does not let one cheap offer outweigh real sales', () => {
+    const offer = sale(5, { kind: 'asking', date: null })
+    expect(valueCoin(input({ records: [sale(100, { grade: null }), sale(110, { grade: null }), sale(120, { grade: null }), offer] })).headline).toMatchObject({ mid: 110, high: 154 })
+    expect(valueCoin(input({ records: [sale(100, { date: null }), sale(110, { date: null }), offer] })).headline!.mid).toBe(105)
+  })
+  it('keeps the whole range of ungraded sales between worse and better coins', () => {
+    expect(valueCoin(input({ records: [sale(100, { grade: null }), sale(30, { grade: 'unc' })] })).headline).toEqual({ low: 18, mid: 30, high: 30 })
+    expect(valueCoin(input({ records: [sale(10, { grade: null }), sale(50, { grade: 'g' })] })).headline).toEqual({ low: 50, mid: 50, high: 70 })
+  })
+  it('lets offers limit a price guide when the year is not known either', () => {
+    const records = [sale(90, { kind: 'guide', date: null, exactIssue: false }), sale(20, { kind: 'asking', grade: 'unc', date: null, exactIssue: false })]
+    expect(valueCoin(input({ records, issueKnown: false })).headline!.mid).toBe(20)
+  })
+  it('says what is missing when older sales lack a grade or a date', () => {
+    const records = [sale(30, { date: null }), sale(32, { grade: null, date: '2025-02-01' })]
+    expect(valueCoin(input({ records })).reasons.join(' ')).toContain('2 sales that gave no grade or no date')
+  })
   it('never presents one listed price as an exact value', () => {
     expect(valueCoin(input({ records: [sale(20, { kind: 'guide' })] })).headline).toEqual({ low: 15, mid: 20, high: 25 })
     // Nobody pays more than 20 for a coin that is on sale for 20.
