@@ -2,39 +2,53 @@
   {
     "id": "semeuse-1960",
     "why": "Same design as the 1970 coin. Only the date shows that this one is silver.",
-    "front": "https://upload.wikimedia.org/wikipedia/commons/c/c9/5_French_francs_Semeuse_silver_1960_F340-4_obverse.jpg",
-    "back": "https://upload.wikimedia.org/wikipedia/commons/3/3a/5_French_francs_Semeuse_silver_1960_F340-4_reverse.jpg",
+    "front": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c9/5_French_francs_Semeuse_silver_1960_F340-4_obverse.jpg/1280px-5_French_francs_Semeuse_silver_1960_F340-4_obverse.jpg",
+    "back": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/5_French_francs_Semeuse_silver_1960_F340-4_reverse.jpg/1280px-5_French_francs_Semeuse_silver_1960_F340-4_reverse.jpg",
     "license": "CC BY-SA 3.0, Wikimedia Commons",
     "expect": { "issuer": "France", "denomination": "5 francs", "year": "1960", "metal": "silver", "fineness": 0.835, "weight": 12 }
   },
   {
     "id": "semeuse-1970",
     "why": "Same design as the 1960 coin, but nickel. Calling it silver would invent about 12 euros.",
-    "front": "https://upload.wikimedia.org/wikipedia/commons/5/5d/5_French_francs_Semeuse_nickel_1970_F341-2_obverse.jpg",
-    "back": "https://upload.wikimedia.org/wikipedia/commons/d/da/5_French_francs_Semeuse_nickel_1970_F341-2_reverse.jpg",
+    "front": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5d/5_French_francs_Semeuse_nickel_1970_F341-2_obverse.jpg/1280px-5_French_francs_Semeuse_nickel_1970_F341-2_obverse.jpg",
+    "back": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/da/5_French_francs_Semeuse_nickel_1970_F341-2_reverse.jpg/1280px-5_French_francs_Semeuse_nickel_1970_F341-2_reverse.jpg",
     "license": "CC BY-SA 3.0, Wikimedia Commons",
     "expect": { "issuer": "France", "denomination": "5 francs", "year": "1970", "metal": "none", "fineness": null, "weight": 10 }
   },
   {
     "id": "escudo-1916",
     "why": "A silver coin whose metal and weight are not written on it.",
-    "sheet": "https://upload.wikimedia.org/wikipedia/commons/8/8b/1_Escudo_of_Portugal_1916.png",
+    "sheet": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8b/1_Escudo_of_Portugal_1916.png/1920px-1_Escudo_of_Portugal_1916.png",
     "license": "CC0, Wikimedia Commons",
     "expect": { "issuer": "Portugal", "denomination": "1 escudo", "year": "1916", "metal": "silver", "fineness": 0.835, "weight": 25 }
   },
   {
     "id": "peninsular-1910",
     "why": "Three dates on one coin: 1910 is the year, 1808 and 1814 are the war it remembers.",
-    "sheet": "https://upload.wikimedia.org/wikipedia/commons/a/a1/1000_reis_Manuel_1910_-_Peninsula_War.png",
+    "sheet": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/1000_reis_Manuel_1910_-_Peninsula_War.png/1920px-1000_reis_Manuel_1910_-_Peninsula_War.png",
     "license": "CC BY-SA 4.0, Wikimedia Commons",
     "expect": { "issuer": "Portugal", "denomination": "1000 r[eé]is", "year": "1910", "metal": "silver", "fineness": 0.917, "weight": 25 }
   },
   {
     "id": "pataco-1814",
     "why": "Worn bronze, taken with an ordinary camera. The file is wrongly named 1847, but the coin says 1814.",
-    "front": "https://upload.wikimedia.org/wikipedia/commons/b/b9/Portugal_40_Reis_1847_-_Obverse.JPG",
-    "back": "https://upload.wikimedia.org/wikipedia/commons/6/63/Portugal_40_Reis_1847_-_Reverse.JPG",
+    "front": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b9/Portugal_40_Reis_1847_-_Obverse.JPG/1920px-Portugal_40_Reis_1847_-_Obverse.JPG",
+    "back": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/63/Portugal_40_Reis_1847_-_Reverse.JPG/1920px-Portugal_40_Reis_1847_-_Reverse.JPG",
     "license": "CC BY-SA 4.0, Wikimedia Commons",
     "expect": { "issuer": "Portugal", "denomination": "(40 r[eé]is|pataco)", "year": "1814", "metal": "none", "fineness": null, "weight": null }
+  },
+  {
+    "id": "republica-1914",
+    "why": "Commemorative struck in 1914 that only shows the date it remembers, 5 October 1910.",
+    "sheet": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/08/1_Escudo_comm%C3%A9morant_la_naissance_de_la_R%C3%A9publique_promue_le_5_octobre%2C_escudo_frapp%C3%A9_en_1914.jpg/960px-1_Escudo_comm%C3%A9morant_la_naissance_de_la_R%C3%A9publique_promue_le_5_octobre%2C_escudo_frapp%C3%A9_en_1914.jpg",
+    "license": "CC BY-SA 3.0, Wikimedia Commons",
+    "expect": { "issuer": "Portugal", "denomination": "1 escudo", "year": "1910", "metal": "silver", "fineness": 0.835, "weight": 25 }
+  },
+  {
+    "id": "cabral-1968",
+    "why": "Commemorative in low-grade silver. Taking it for the usual .800 or .835 would overstate the metal by a quarter.",
+    "sheet": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7b/50_Escudos_Pedro_Alvares_Cabral_1968.png/1920px-50_Escudos_Pedro_Alvares_Cabral_1968.png",
+    "license": "CC0, Wikimedia Commons",
+    "expect": { "issuer": "Portugal", "denomination": "50 escudos", "year": "1968", "metal": "silver", "fineness": 0.65, "weight": 18 }
   }
 ]
