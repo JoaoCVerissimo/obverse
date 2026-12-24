@@ -21,7 +21,7 @@ const PricesSchema = z.object({
         grade: z.enum(GRADES).nullable().describe('Grade stated by the source, on this scale. Null when it states none.'),
         amount: z.number().positive().describe('The number exactly as printed, not converted.'),
         currency: z.string().describe('ISO code of the printed price, e.g. EUR.'),
-        kind: z.enum(['auction', 'sold', 'asking', 'guide']).describe('auction or sold: a finished sale. asking: for sale now. guide: a price list or catalogue value.'),
+        kind: z.enum(['auction', 'sold', 'asking', 'guide']).describe('auction or sold: a finished sale. asking: for sale now at a fixed price. The current bid of a running auction is none of these, so leave it out. guide: a price list or catalogue value.'),
         exactIssue: z.boolean().describe('True only when year, mint and metal all match the coin.'),
       }),
     )
