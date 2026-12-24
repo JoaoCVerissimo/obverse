@@ -341,25 +341,25 @@ function Sales({ records, report }: { records: PriceRecord[]; report: CoinReport
     <Card title="Prices found" className="mt-5">
       {plotted.length >= 3 && <SalesChart records={plotted} median={sales.median} currency={currency} />}
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-xl text-left text-[15px]">
+        <table className="w-full text-left sm:min-w-xl text-[15px]">
           <thead className="text-sm text-muted">
             <tr className="border-b border-line">
               <th className="py-2 pr-4 text-right font-medium">Price</th>
-              <th className="py-2 pr-4 font-medium">Date</th>
-              <th className="py-2 pr-4 font-medium">Grade</th>
+              <th className="hidden py-2 pr-4 font-medium sm:table-cell">Date</th>
+              <th className="hidden py-2 pr-4 font-medium sm:table-cell">Grade</th>
               <th className="py-2 pr-4 font-medium">Where</th>
-              <th className="py-2 font-medium">In the average?</th>
+              <th className="hidden py-2 font-medium sm:table-cell">In the average?</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {visible.map((record, index) => (
               <tr key={index} className={record.leftOut ? 'text-muted' : ''}>
-                <td className="py-2 pr-4 text-right font-semibold whitespace-nowrap tabular-nums">{money(record.amount, currency)}</td>
-                <td className="py-2 pr-4 whitespace-nowrap">{saleDate(record.date)}</td>
-                <td className="py-2 pr-4 whitespace-nowrap" title={record.gradeNote ?? undefined}>
+                <td className="py-2 pr-4 text-right align-top font-semibold sm:align-middle whitespace-nowrap tabular-nums">{money(record.amount, currency)}</td>
+                <td className="hidden py-2 pr-4 whitespace-nowrap sm:table-cell">{saleDate(record.date)}</td>
+                <td className="hidden py-2 pr-4 whitespace-nowrap sm:table-cell" title={record.gradeNote ?? undefined}>
                   {record.grade ? GRADE_INFO[record.grade].short : '–'}
                 </td>
-                <td className="py-2 pr-4">
+                <td className="py-2 sm:pr-4">
                   {record.url ? (
                     <a href={record.url} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-3 hover:decoration-current">
                       {record.source}
@@ -368,8 +368,10 @@ function Sales({ records, report }: { records: PriceRecord[]; report: CoinReport
                     record.source
                   )}
                   <span className="block text-sm text-muted">{record.title}</span>
+                  {/* A phone has no room for these columns. */}
+                  <span className="block text-sm sm:hidden">{[record.date && saleDate(record.date), record.grade && GRADE_INFO[record.grade].short, record.leftOut ?? 'In the average'].filter(Boolean).join(' · ')}</span>
                 </td>
-                <td className="py-2">{record.leftOut ?? 'Yes'}</td>
+                <td className="hidden py-2 sm:table-cell">{record.leftOut ?? 'Yes'}</td>
               </tr>
             ))}
           </tbody>
