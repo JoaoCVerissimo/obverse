@@ -6,7 +6,7 @@ import { researchPrices } from './claude/webPrices.ts'
 import { UserError } from './errors.ts'
 import { NumistaSession } from './numista.ts'
 import { savePhotos, type Side } from './photos.ts'
-import { buildReport } from './report.ts'
+import { buildReport, correctedAppraisal, effectiveIds } from './report.ts'
 import { getSettings } from './settings.ts'
 import { getCoin, saveCoin } from './store.ts'
 
@@ -63,11 +63,12 @@ const hasPrice = (report: CoinReport) => report.valuation.basis === 'recent-sale
 
 async function addWebPrices(coin: Coin, emit: Emit, signal: AbortSignal): Promise<{ coin: Coin; dropped: number }> {
   const settings = getSettings()
-  const found = await researchPrices({ settings, appraisal: coin.appraisal, currency: settings.currency, signal, onAction: (text) => emit({ type: 'action', text }) })
+  const found = await researchPrices({ settings, appraisal: await correctedAppraisal(coin, settings), currency: settings.currency, signal, onAction: (text) => emit({ type: 'action', text }) })
   const updated: Coin = {
     ...coin,
     webPrices: found.output.prices,
     webPricesAt: new Date().toISOString(),
+    webPricesFor: effectiveIds(coin),
     run: { ...coin.run, seconds: coin.run.seconds + found.run.seconds, apiCostUsd: coin.run.apiCostUsd + found.run.apiCostUsd, turns: coin.run.turns + found.run.turns },
   }
   return { coin: updated, dropped: found.output.dropped }
@@ -130,7 +131,7 @@ export function startWebPrices(coinId: string): Job {
     // The coin may have been corrected or deleted while the search ran.
     const latest = getCoin(coinId)
     if (!latest) throw new UserError('This coin was deleted during the search.', { status: 404 })
-    const merged: Coin = { ...latest, webPrices: coin.webPrices, webPricesAt: coin.webPricesAt, run: coin.run }
+    const merged: Coin = { ...latest, webPrices: coin.webPrices, webPricesAt: coin.webPricesAt, webPricesFor: coin.webPricesFor!, run: coin.run }
     saveCoin(merged)
     emit({ type: 'step', step: 'prices', state: 'done' })
     return buildReport(merged, getSettings(), undefined, dropped)
