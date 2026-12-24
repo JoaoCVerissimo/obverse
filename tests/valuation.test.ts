@@ -167,8 +167,22 @@ describe('valueCoin', () => {
     expect(value.reasons.join(' ')).toContain('their price is the limit')
     expect(valueCoin(input({ records: [guide, sale(120, { grade: 'g' })] })).headline!.mid).toBe(120)
   })
+  it('does not trust a price guide over better coins that are for sale for less', () => {
+    // Real prices found for a silver 50 escudos of 1968.
+    const records = [sale(40, { kind: 'guide', grade: 'xf', date: null }), ...([['vf', 39], ['au', 22.01], ['unc', 23.88], ['unc', 43.95]] as const).map(([grade, amount]) => sale(amount, { kind: 'asking', grade, date: null }))]
+    const value = valueCoin(input({ grade: 'xf', records, melt: melt(14.94) }))
+    expect(value).toMatchObject({ basis: 'web-prices', headline: { mid: 23.88, high: 23.88 } })
+    expect(value.reasons.join(' ')).toContain('at least as good are for sale for less')
+  })
+  it('uses a sale with no date before a price guide, and says it may be old', () => {
+    const value = valueCoin(input({ records: [sale(30, { date: null, grade: null }), sale(90, { kind: 'guide', date: null })] }))
+    expect(value).toMatchObject({ basis: 'older-sales', confidence: 'low', headline: { low: 22.5, mid: 30, high: 37.5 }, sales: { used: 0 } })
+    expect(value.reasons.join(' ')).toContain('1 sale with no date')
+  })
   it('never presents one listed price as an exact value', () => {
-    expect(valueCoin(input({ records: [sale(20, { kind: 'asking' })] })).headline).toEqual({ low: 15, mid: 20, high: 25 })
+    expect(valueCoin(input({ records: [sale(20, { kind: 'guide' })] })).headline).toEqual({ low: 15, mid: 20, high: 25 })
+    // Nobody pays more than 20 for a coin that is on sale for 20.
+    expect(valueCoin(input({ records: [sale(20, { kind: 'asking' })] })).headline).toEqual({ low: 15, mid: 20, high: 20 })
   })
   it('never values a coin below its metal', () => {
     const cheap = valueCoin(input({ records: [sale(4), sale(5), sale(6)], melt: melt(14) }))
