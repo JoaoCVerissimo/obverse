@@ -13,7 +13,13 @@ db.exec(`
   ) STRICT;
 `)
 
-const parse = (row: unknown) => JSON.parse((row as { body: string }).body) as Coin
+function parse(row: unknown): Coin {
+  const coin = JSON.parse((row as { body: string }).body) as Coin
+  // Coins saved before strikes were recorded.
+  coin.appraisal.identity.strike ??= 'ordinary'
+  for (const price of coin.webPrices) price.strike ??= null
+  return coin
+}
 
 // Statements are prepared from `db` on each call. Keeping only the statements would let
 // Node collect the connection and close it under them.

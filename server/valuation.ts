@@ -9,7 +9,7 @@
  *   5. the metal itself
  * A precious-metal coin is never valued below its metal.
  */
-import { GRADES, type Confidence, type Currency, type Grade, type GradePrice, type PriceRecord, type Valuation } from '../shared/types.ts'
+import { GRADES, type Confidence, type Currency, type Grade, type GradePrice, type PriceRecord, type Strike, type Valuation } from '../shared/types.ts'
 import type { Metal } from './metals.ts'
 
 const ENOUGH_SALES = 3
@@ -66,13 +66,14 @@ export function monthsBefore(now: Date, months: number): string {
 const NO_GRADE = 'No grade given'
 
 /** Marks each record as used, or says why it was left out. */
-export function selectSales(records: PriceRecord[], options: { grade: Grade; months: number; now: Date; issueKnown: boolean }): PriceRecord[] {
+export function selectSales(records: PriceRecord[], options: { grade: Grade; strike: Strike; months: number; now: Date; issueKnown: boolean }): PriceRecord[] {
   const since = monthsBefore(options.now, options.months)
   const firstPass = records.map((record): PriceRecord => ({ ...record, leftOut: reasonToLeaveOut(record) }))
 
   function reasonToLeaveOut(record: PriceRecord): string | null {
     if (record.kind === 'asking') return 'Asking price, not a sale'
     if (record.kind === 'guide') return 'Price guide, not a sale'
+    if (record.strike && record.strike !== options.strike) return record.strike === 'proof' ? 'A proof, not an ordinary coin' : 'An ordinary coin, not a proof'
     if (options.issueKnown && !record.exactIssue) return 'Another year or mint'
     if (!record.date) return 'No date'
     // Dates are compared as text, so "2025" counts as its first day. That errs towards leaving a sale out.
@@ -98,6 +99,7 @@ export interface ValuationInput {
   currency: Currency
   months: number
   now: Date
+  strike: Strike
   grade: Grade
   lowest: Grade
   highest: Grade

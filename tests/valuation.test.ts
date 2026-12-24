@@ -15,6 +15,7 @@ const sale = (amount: number, extra: Partial<PriceRecord> = {}): PriceRecord => 
   original: { amount, currency: 'EUR' },
   kind: 'auction',
   exactIssue: true,
+  strike: null,
   leftOut: null,
   ...extra,
 })
@@ -23,6 +24,7 @@ const input = (extra: Partial<ValuationInput> = {}): ValuationInput => ({
   currency: 'EUR',
   months: 12,
   now,
+  strike: 'ordinary',
   grade: 'vf',
   lowest: 'f',
   highest: 'xf',
@@ -75,7 +77,7 @@ describe('estimateAt', () => {
 })
 
 describe('selectSales', () => {
-  const choose = (records: PriceRecord[], grade: Grade = 'vf') => selectSales(records, { grade, months: 12, now, issueKnown: true }).map((record) => record.leftOut)
+  const choose = (records: PriceRecord[], grade: Grade = 'vf') => selectSales(records, { grade, strike: 'ordinary', months: 12, now, issueKnown: true }).map((record) => record.leftOut)
 
   it('says why each sale was left out', () => {
     expect(
@@ -94,6 +96,13 @@ describe('selectSales', () => {
   it('prefers the same grade when there are three or more', () => {
     expect(choose([sale(10), sale(11), sale(12), sale(30, { grade: 'xf' })])).toEqual([null, null, null, 'One grade away'])
     expect(choose([sale(10), sale(11), sale(30, { grade: 'xf' })])).toEqual([null, null, null])
+  })
+  it('keeps proofs and ordinary coins apart', () => {
+    // Mixed together, the median would fall in between and the cheap sales would be dropped as outliers.
+    const records = [4, 4.5, 5].map((amount) => sale(amount, { strike: 'ordinary' })).concat([38, 40, 42].map((amount) => sale(amount, { strike: 'proof' })))
+    expect(valueCoin(input({ records })).headline).toEqual({ low: 4, mid: 4.5, high: 5 })
+    expect(valueCoin(input({ records, strike: 'proof' })).headline).toEqual({ low: 38, mid: 40, high: 42 })
+    expect(choose(records).slice(3)).toEqual(Array(3).fill('A proof, not an ordinary coin'))
   })
   it('drops prices far from the rest, only when there are enough to tell', () => {
     expect(choose([sale(10), sale(11), sale(12), sale(500)])).toEqual([null, null, null, 'Far from the other sales'])
