@@ -73,20 +73,25 @@ async function addWebPrices(coin: Coin, emit: Emit, signal: AbortSignal): Promis
   return { coin: updated, dropped: found.output.dropped }
 }
 
-export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput): Job {
+/** Examines a new coin, or looks again at a saved one with what its owner has added. */
+export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput, earlier: Coin | null = null): Job {
+  const running = earlier && runningJobFor(earlier.id)
+  if (running) return running
   return startJob(async (emit, signal, job) => {
     const settings = getSettings()
     const catalogue = settings.numistaKey ? new NumistaSession(settings.numistaKey) : null
 
     emit({ type: 'step', step: 'identify', state: 'start' })
-    const { output: appraisal, run } = await appraise({ settings, photos, owner, catalogue, signal, onAction: (text) => emit({ type: 'action', text }) })
+    const { output: appraisal, run } = await appraise({ settings, photos, owner, earlier: earlier?.appraisal ?? null, catalogue, signal, onAction: (text) => emit({ type: 'action', text }) })
     if (!appraisal.photos.isCoin) throw new UserError('These photos do not show a coin.', { hint: appraisal.photos.advice ?? 'Fill the frame with the coin and try again.' })
     if (!appraisal.photos.sameCoin) throw new UserError('The two photos show different coins.', { hint: 'Take the front and back of the same coin.' })
     emit({ type: 'step', step: 'identify', state: 'done', note: [appraisal.identity.title, appraisal.identity.year].filter(Boolean).join(', ') })
 
+    if (earlier && !getCoin(earlier.id)) throw new UserError('This coin was deleted during the examination.', { status: 404 })
+    // The new answer replaces the old one only here, so a second look that fails or is stopped changes nothing.
     let coin: Coin = {
-      id: randomUUID(),
-      createdAt: new Date().toISOString(),
+      id: earlier?.id ?? randomUUID(),
+      createdAt: earlier?.createdAt ?? new Date().toISOString(),
       owner,
       appraisal,
       correction: { grade: null, numistaTypeId: null, numistaIssueId: null },
@@ -95,7 +100,7 @@ export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput)
       run,
     }
     // Saved before prices, so a later failure never loses the paid part.
-    await savePhotos(coin.id, photos)
+    if (!earlier) await savePhotos(coin.id, photos)
     saveCoin(coin)
     job.coinId = coin.id
 
@@ -115,7 +120,7 @@ export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput)
     }
     emit({ type: 'step', step: 'prices', state: 'done' })
     return report
-  })
+  }, earlier?.id ?? null)
 }
 
 /** Asked for by hand, to add web prices to a saved coin. */

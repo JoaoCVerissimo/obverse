@@ -104,8 +104,12 @@ function coinTools(photos: Record<Side, Buffer>, catalogue: NumistaSession | nul
   return { list: [zoom, search, open], names: ['zoom', 'search_catalogue', 'open_catalogue_entry'] }
 }
 
-function ownerText(owner: OwnerInput): string {
+export function ownerText(owner: OwnerInput, earlier: Appraisal | null): string {
   const known = [owner.weightGrams && `Weight measured by the owner: ${owner.weightGrams} g`, owner.diameterMm && `Diameter measured by the owner: ${owner.diameterMm} mm`, owner.note && `Owner's note: ${owner.note}`].filter(Boolean)
+  if (earlier) {
+    const { title, issuer, year } = earlier.identity
+    known.unshift(`An earlier examination of these photos answered: ${[title, issuer, year].filter(Boolean).join(', ')}. The owner asked for a second look. Start afresh from the photos, and use what the owner adds here as a clue, not as proof.`)
+  }
   return known.length > 0 ? `\n\n${known.join('\n')}` : ''
 }
 
@@ -113,6 +117,8 @@ export async function appraise(input: {
   settings: Settings
   photos: Record<Side, Buffer>
   owner: OwnerInput
+  /** The answer to look at again, if this is a second examination. */
+  earlier?: Appraisal | null
   catalogue: NumistaSession | null
   signal: AbortSignal
   onAction: (text: string) => void
@@ -124,7 +130,7 @@ export async function appraise(input: {
     image(front),
     { type: 'text', text: 'BACK photo:' },
     image(back),
-    { type: 'text', text: `Examine this coin.${ownerText(input.owner)}` },
+    { type: 'text', text: `Examine this coin.${ownerText(input.owner, input.earlier ?? null)}` },
   ]
   const { list, names } = coinTools(input.photos, input.catalogue)
 
