@@ -4,7 +4,7 @@ import { UserError } from './errors.ts'
 import { convert, pricePerGram } from './metals.ts'
 import { catalogueEntry, cataloguePrices, NumistaSession, type NumistaSale } from './numista.ts'
 import type { Settings } from './settings.ts'
-import { readMetal, valueCoin } from './valuation.ts'
+import { euroFaceValue, readMetal, valueCoin } from './valuation.ts'
 
 const messageOf = (error: unknown, fallback: string) => (error instanceof UserError ? error.message : fallback)
 
@@ -55,6 +55,15 @@ async function meltValue(coin: Coin, catalogue: CatalogueEntry | null, currency:
   return { metal: metal.metal, pureGrams, pricePerGram: price, value: pureGrams * price, asOf }
 }
 
+/** Null for a coin that may be a copy, or one the catalogue says is no longer money. */
+async function faceValue(coin: Coin, catalogue: CatalogueEntry | null, currency: Currency): Promise<number | null> {
+  const { identity, authenticityConcern } = coin.appraisal
+  // After a correction to another coin, the agent's denomination belongs to the old one.
+  if (authenticityConcern || catalogue?.demonetized || coin.correction.numistaTypeId !== null) return null
+  const euros = euroFaceValue(identity.denomination, identity.year)
+  return euros === null ? null : convert(euros, 'EUR', currency).catch(() => null)
+}
+
 function measurementWarnings(coin: Coin, catalogue: CatalogueEntry | null): string[] {
   const warnings: string[] = []
   const compare = (name: string, unit: string, measured: number | null, official: number | null, tolerance: number) => {
@@ -88,9 +97,10 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
   }
 
   const knownIssue = catalogue?.issueId ?? null
-  const [auctionRecords, webRecords, melt] = await Promise.all([
+  const [auctionRecords, webRecords, face, melt] = await Promise.all([
     Promise.all(sales.map((sale) => saleRecord(sale, knownIssue, currency))),
     Promise.all(coin.webPrices.map((price) => webRecord(price, currency))),
+    faceValue(coin, catalogue, currency),
     meltValue(coin, catalogue, currency).catch(() => {
       warnings.push('The metal price is not available right now, so the value of the metal is missing.')
       return null
@@ -114,11 +124,12 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
       highest: corrected ?? condition.highest,
       gradeConfidence: corrected ? 'high' : condition.confidence,
       identityConfidence: typeChosenByHand ? 'high' : identity.confidence,
-      // Without a catalogue, a year read from the coin is what ties a price to it.
-      issueKnown: catalogue ? knownIssue !== null : identity.year !== null,
+      // Without a catalogue, a year read from the coin is what ties a price to it. A type that never had one has nothing to miss.
+      issueKnown: catalogue ? knownIssue !== null : identity.year !== null || identity.undated,
       estimates,
       records: [...auctionRecords, ...webRecords].filter((record) => record !== null),
       melt,
+      faceValue: face,
       problems: condition.problems.map((problem) => problem.kind.replace('-', ' ')),
       droppedUntraced,
     }),

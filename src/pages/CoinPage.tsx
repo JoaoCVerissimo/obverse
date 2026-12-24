@@ -48,7 +48,7 @@ export function CoinPage({ coinId, fresh }: { coinId: string; fresh: CoinReport 
     <article className={busy ? 'opacity-60 transition-opacity' : ''} aria-busy={busy}>
       <header className="py-4">
         <h1 className="text-3xl font-bold sm:text-4xl">{chosenByHand && catalogue ? catalogue.title : identity.title}</h1>
-        <p className="mt-1 text-lg text-muted">{[catalogue?.issuer ?? identity.issuer, issue?.label ?? [identity.year, identity.mintMark].filter(Boolean).join(' ')].filter(Boolean).join(', ')}</p>
+        <p className="mt-1 text-lg text-muted">{[catalogue?.issuer ?? identity.issuer, issue?.label ?? [identity.year ?? (identity.undated && 'undated'), identity.mintMark].filter(Boolean).join(' ')].filter(Boolean).join(', ')}</p>
       </header>
 
       {(error !== null || report.warnings.length > 0 || coin.appraisal.authenticityConcern) && (

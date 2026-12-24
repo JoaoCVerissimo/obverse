@@ -8,8 +8,8 @@
  *   4. sales with no date, then guide prices
  *   5. sales in clearly better or worse condition, then asking prices
  *      (4 and 5 never exceed what better coins sold for or are offered at)
- *   6. the metal itself
- * A precious-metal coin is never valued below its metal.
+ *   6. the metal itself, or the face value of a coin that is still money
+ * A coin is never valued below its metal or its face value.
  */
 import { GRADES, type Confidence, type Currency, type Grade, type GradePrice, type PriceRecord, type Valuation } from '../shared/types.ts'
 import type { Metal } from './metals.ts'
@@ -41,6 +41,20 @@ export function readMetal(text: string | null): { metal: Metal; fineness: number
   const perMille = /\b(\d{3})\s*‰/.exec(text)
   const fineness = decimal ? Number(`0.${decimal[1]}`) : perMille ? Number(perMille[1]) / 1000 : null
   return fineness && fineness > 0.05 && fineness <= 1 ? { metal, fineness } : null
+}
+
+/**
+ * What a euro coin can still be spent for, read from its denomination: "2 euro", "2,50 Euros", "2½ euro", "50 euro cent".
+ * Only euros, because for other money it takes a catalogue to know whether a coin is still valid.
+ */
+export function euroFaceValue(denomination: string, year: string | null): number | null {
+  // Euro coins carry dates from 1999 on. Earlier "euros" are tokens and trial pieces.
+  if (!year || !(Number(/\d{4}$/.exec(year.trim())?.[0]) >= 1999)) return null
+  const plain = denomination.trim().replace(/^€\s*(.+)$/, '$1 euro').replace('½', ' 1/2').replace('¼', ' 1/4').replace(',', '.')
+  const match = /^(\d+(?:\.\d+)?)?\s*(?:1\/([24]))?\s*(?:euros?|€)(?:[\s-]*(cents?))?(?![a-z])/i.exec(plain)
+  if (!match) return null
+  const amount = Number(match[1] ?? 0) + (match[2] ? 1 / Number(match[2]) : 0)
+  return amount > 0 ? amount / (match[3] ? 100 : 1) : null
 }
 
 /** Catalogue estimate at a grade. Gaps are filled on a log scale, because coin prices grow by ratio. */
@@ -110,6 +124,7 @@ export interface ValuationInput {
   estimates: GradePrice[]
   records: PriceRecord[]
   melt: Valuation['melt']
+  faceValue: number | null
   /** Damage beyond normal wear, in words. */
   problems: string[]
   droppedUntraced: number
@@ -236,22 +251,27 @@ export function valueCoin(input: ValuationInput): Valuation {
     explainLimit(median(asked), headline.mid)
   }
 
-  if (input.melt) {
+  // The coin can always be melted, and one that is still money can be spent. The better of the two is the least it is worth.
+  const floors = [
+    input.melt && { value: input.melt.value, basis: 'metal-only' as const, alone: 'This is only what the metal is worth.', above: `The ${input.melt.metal} alone is worth more than collectors were paying, so the metal sets the value.` },
+    input.faceValue !== null && { value: input.faceValue, basis: 'face-value' as const, alone: 'The coin is still money, so this is its face value.', above: 'The coin is still money and its face value is more than collectors were paying, so the face value counts.' },
+  ].filter((floor) => floor !== null && floor !== false)
+  const floor = floors.sort((a, b) => b.value - a.value)[0]
+  if (floor) {
     if (!headline) {
-      basis = 'metal-only'
-      headline = { low: input.melt.value, mid: input.melt.value, high: input.melt.value }
-      reasons.push('No collector prices were found. This is only what the metal is worth.')
-    } else if (headline.mid < input.melt.value) {
-      const floor = input.melt.value
-      headline = { low: Math.max(headline.low, floor), mid: floor, high: Math.max(headline.high, floor) }
-      reasons.push(`The ${input.melt.metal} alone is worth more than collectors were paying, so the metal sets the value.`)
-    } else if (headline.low < input.melt.value) {
-      headline = { ...headline, low: input.melt.value }
+      basis = floor.basis
+      headline = { low: floor.value, mid: floor.value, high: floor.value }
+      reasons.push(`No collector prices were found. ${floor.alone}`)
+    } else if (headline.mid < floor.value) {
+      headline = { low: Math.max(headline.low, floor.value), mid: floor.value, high: Math.max(headline.high, floor.value) }
+      reasons.push(floor.above)
+    } else if (headline.low < floor.value) {
+      headline = { ...headline, low: floor.value }
     }
   }
 
   if (headline) {
-    if (!input.issueKnown && basis !== 'metal-only') reasons.push('The exact year and mint were not matched, and those can change the price a lot.')
+    if (!input.issueKnown && basis !== 'metal-only' && basis !== 'face-value') reasons.push('The exact year and mint were not matched, and those can change the price a lot.')
     if (input.identityConfidence !== 'high') reasons.push('The coin itself was not identified with full confidence.')
     if (input.gradeConfidence === 'low') reasons.push('The photos leave the condition open.')
     if (input.problems.length > 0) reasons.push(`Damaged coins usually sell below this range (${input.problems.join(', ')}).`)
@@ -270,6 +290,7 @@ export function valueCoin(input: ValuationInput): Valuation {
     sales: { months: input.months, used: used.length, average: used.length ? mean(used) : null, median: used.length ? median(used) : null, records },
     estimates: [...input.estimates].sort((a, b) => rank(a.grade) - rank(b.grade)),
     melt: input.melt,
+    faceValue: input.faceValue,
     droppedUntraced: input.droppedUntraced,
   }
 }
