@@ -158,6 +158,8 @@ const many = (count: number, one: string, more = `${one}s`) => `${count} ${count
 
 export function valueCoin(input: ValuationInput): Valuation {
   const records = selectSales(input.records, input).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
+  // Proofs and ordinary coins are listed together, but one never says anything about the price of the other.
+  const comparable = records.filter((record) => !record.strike || record.strike === input.strike)
   const used = ascending(records.filter((record) => !record.leftOut).map((record) => record.amount))
   const reasons: string[] = []
 
@@ -171,10 +173,10 @@ export function valueCoin(input: ValuationInput): Valuation {
 
   // Real and recent, but in unknown condition: too vague for the average, too useful to ignore when little else is known.
   const ungraded = ascending(records.filter((record) => record.leftOut === NO_GRADE).map((record) => record.amount))
-  const others = otherGrades(input)
+  const others = otherGrades({ ...input, records: comparable })
 
   // Everything below is weak evidence, so it is held against what else is known about the coin.
-  const near = records.filter((record) => (record.exactIssue || !input.issueKnown) && (!record.grade || Math.abs(rank(record.grade) - rank(input.grade)) <= 1))
+  const near = comparable.filter((record) => (record.exactIssue || !input.issueKnown) && (!record.grade || Math.abs(rank(record.grade) - rank(input.grade)) <= 1))
   const amountsOf = (list: PriceRecord[]) => ascending(list.map((record) => record.amount))
   const oldest = monthsBefore(input.now, OLDEST_USEFUL)
   const undated = near.filter((record) => record.leftOut === NO_DATE)
@@ -183,7 +185,7 @@ export function valueCoin(input: ValuationInput): Valuation {
   const guides = amountsOf(near.filter((record) => record.kind === 'guide'))
   const asked = amountsOf(near.filter((record) => record.kind === 'asking'))
   // Nobody pays more than the price at which an equal or better coin is for sale.
-  const onOffer = amountsOf(records.filter((record) => record.kind === 'asking' && record.exactIssue && record.grade && rank(record.grade) >= rank(input.grade)))
+  const onOffer = amountsOf(comparable.filter((record) => record.kind === 'asking' && record.exactIssue && record.grade && rank(record.grade) >= rank(input.grade)))
   const better = others.better ?? Infinity
   const offer = onOffer.length > 0 ? median(onOffer) : Infinity
   const ceiling = Math.min(better, offer)

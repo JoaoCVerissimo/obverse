@@ -211,6 +211,16 @@ describe('valueCoin', () => {
     // Nobody pays more than 20 for a coin that is on sale for 20.
     expect(valueCoin(input({ records: [sale(20, { kind: 'asking' })] })).headline).toEqual({ low: 15, mid: 20, high: 20 })
   })
+  it('never prices a coin from the other version, even when the year is unknown', () => {
+    const proof = { strike: 'proof' as const, exactIssue: false }
+    for (const record of [sale(60, { ...proof, grade: 'unc' }), sale(40, { ...proof, kind: 'guide', grade: null, date: null }), sale(45, { ...proof, kind: 'asking', date: null })]) {
+      expect(valueCoin(input({ issueKnown: false, records: [record] }))).toMatchObject({ basis: 'none', headline: null })
+    }
+    expect(valueCoin(input({ issueKnown: false, strike: 'proof', grade: 'unc', records: [sale(3, { strike: 'ordinary', grade: 'f' })] })).headline).toBeNull()
+    // Nor does a cheap ordinary coin on offer hold down the price of a proof.
+    const offered = [sale(80, { kind: 'guide', strike: 'proof', date: null }), sale(4, { kind: 'asking', strike: 'ordinary', grade: 'unc', date: null })]
+    expect(valueCoin(input({ strike: 'proof', records: offered })).headline!.mid).toBe(80)
+  })
   it('never values a coin below its metal', () => {
     const cheap = valueCoin(input({ records: [sale(4), sale(5), sale(6)], melt: melt(14) }))
     expect(cheap.headline).toEqual({ low: 14, mid: 14, high: 14 })
