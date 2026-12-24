@@ -6,11 +6,13 @@
  *   2. the catalogue's estimate for the grade
  *   3. whatever sales exist, reaching back five years, marked low confidence
  *   4. sales with no date, or older ones with no grade, then guide prices
- *   5. sales in clearly better or worse condition, unless coins as good as this one are for sale for less
+ *   5. sales in clearly better or worse condition, unless coins as good as this one are for sale for less,
+ *      or only worse coins sold and there are asking prices
  *   6. asking prices
- *      (4 to 6 never exceed what better coins sold for or are offered at)
- *   7. the metal itself
- * A precious-metal coin is never valued below its metal.
+ *      (4 to 6, and sales with no grade, never exceed what better coins sold for.
+ *      Guides and asking prices never exceed what coins as good as this one are for sale for either.)
+ *   7. the metal itself, or the face value of a coin that is still money
+ * A coin is never valued below its metal or its face value.
  */
 import { GRADES, type Confidence, type Currency, type Grade, type GradePrice, type PriceRecord, type Strike, type Valuation } from '../shared/types.ts'
 import type { Metal } from './metals.ts'
@@ -42,6 +44,20 @@ export function readMetal(text: string | null): { metal: Metal; fineness: number
   const perMille = /\b(\d{3})\s*‰/.exec(text)
   const fineness = decimal ? Number(`0.${decimal[1]}`) : perMille ? Number(perMille[1]) / 1000 : null
   return fineness && fineness > 0.05 && fineness <= 1 ? { metal, fineness } : null
+}
+
+/**
+ * What a euro coin can still be spent for, read from its denomination: "2 euro", "2,50 Euros", "2½ euro", "50 euro cent".
+ * Only euros, because for other money it takes a catalogue to know whether a coin is still valid.
+ */
+export function euroFaceValue(denomination: string, year: string | null): number | null {
+  // Euro coins carry dates from 1999 on. Earlier "euros" are tokens and trial pieces.
+  if (!year || !(Number(/\d{4}$/.exec(year.trim())?.[0]) >= 1999)) return null
+  const plain = denomination.trim().replace(/^€\s*(.+)$/, '$1 euro').replace('½', ' 1/2').replace('¼', ' 1/4').replace(',', '.')
+  const match = /^(\d+(?:\.\d+)?)?\s*(?:1\/([24]))?\s*(?:euros?|€)(?:[\s-]*(cents?))?(?![a-z])/i.exec(plain)
+  if (!match) return null
+  const amount = Number(match[1] ?? 0) + (match[2] ? 1 / Number(match[2]) : 0)
+  return amount > 0 ? amount / (match[3] ? 100 : 1) : null
 }
 
 /** Catalogue estimate at a grade. Gaps are filled on a log scale, because coin prices grow by ratio. */
@@ -114,6 +130,9 @@ export interface ValuationInput {
   estimates: GradePrice[]
   records: PriceRecord[]
   melt: Valuation['melt']
+  faceValue: number | null
+  /** False while no search for collector prices has finished. That is not the same as finding nothing. */
+  searched: boolean
   /** Damage beyond normal wear, in words. */
   problems: string[]
   droppedUntraced: number
@@ -185,23 +204,27 @@ export function valueCoin(input: ValuationInput): Valuation {
   const guides = amountsOf(near.filter((record) => record.kind === 'guide'))
   const asked = amountsOf(near.filter((record) => record.kind === 'asking'))
   // Nobody pays more than the price at which an equal or better coin is for sale.
-  const onOffer = amountsOf(comparable.filter((record) => record.kind === 'asking' && record.exactIssue && record.grade && rank(record.grade) >= rank(input.grade)))
+  const onOffer = amountsOf(comparable.filter((record) => record.kind === 'asking' && (record.exactIssue || !input.issueKnown) && record.grade && rank(record.grade) >= rank(input.grade)))
   const better = others.better ?? Infinity
   const offer = onOffer.length > 0 ? median(onOffer) : Infinity
-  const ceiling = Math.min(better, offer)
-  // A worse coin that sold for more than this one is offered at contradicts the offer, so it sets no minimum.
-  const minimum = others.worse !== null && others.worse <= ceiling ? others.worse : 0
-  const within = (amount: number) => Math.min(Math.max(amount, minimum), ceiling)
-  /** One price is not an exact value, so the range is never narrower than a quarter either way. */
-  const around = (amounts: number[]) => {
-    const mid = within(median(amounts))
-    return { low: within(Math.min(amounts[0]!, mid * 0.75)), mid, high: within(Math.max(amounts.at(-1)!, mid * 1.25)) }
+  const heldTo = (ceiling: number) => {
+    // A worse coin that sold for more than the ceiling contradicts it, so it sets no minimum.
+    const minimum = others.worse !== null && others.worse <= ceiling ? others.worse : 0
+    const within = (amount: number) => Math.min(Math.max(amount, minimum), ceiling)
+    return (amounts: number[], spread: number) => {
+      const found = median(amounts)
+      const mid = within(found)
+      const why = mid < found ? (ceiling === better ? 'Coins in better condition sold for less than that, so their price is the limit.' : 'Coins at least as good are for sale for less than that, so their price is the limit.') : mid > found ? 'Coins in worse condition sold for more than that, so their price is the minimum.' : null
+      // One price is not an exact value, so the range is never narrower than the spread.
+      return { headline: { low: within(Math.min(amounts[0]!, mid * (1 - spread))), mid, high: within(Math.max(amounts.at(-1)!, mid * (1 + spread))) }, why: why ? [why] : [] }
+    }
   }
-  const explainLimit = (before: number, after: number) => {
-    if (after < before) reasons.push(ceiling === better ? 'Coins in better condition sold for less than that, so their price is the limit.' : 'Coins at least as good are for sale for less than that, so their price is the limit.')
-    if (after > before) reasons.push('Coins in worse condition sold for more than that, so their price is the minimum.')
-  }
+  // An offer says nothing against real sales: one low listing must not outweigh what people paid.
+  const fromSales = heldTo(better)
+  const fromLists = heldTo(Math.min(better, offer))
   const guess = guessFrom(others)
+  // Worse coins only say what this one brings at least, so an asking price tells more.
+  const onlyWorse = others.worse !== null && others.better === null
   const offered = asked.length > 0 ? asked : guess ? onOffer : []
   const recently = used.length === 0 ? `No sales in about this grade in the last ${many(input.months, 'month')}` : `Only ${many(used.length, 'sale')} in about this grade in the last ${many(input.months, 'month')}`
 
@@ -228,49 +251,54 @@ export function valueCoin(input: ValuationInput): Valuation {
     reasons.push(older ? `${recently}, so sales back to ${oldest} were used (${reaching.length} in all).` : `${recently}, so the range is wide.`)
     if (alsoSold.length > 0) reasons.push(`The range also covers ${many(alsoSold.length, 'recent sale')} that gave no grade.`)
   } else if (ungraded.length > 0) {
-    // Such a coin may have been in better condition than this one, so better coins set a ceiling.
-    const mid = Math.min(median(ungraded), ceiling)
+    // Such a coin may have been in better or worse condition than this one, so those set the limits.
+    const held = fromSales(ungraded, 0.4)
     basis = 'recent-sales'
-    headline = { low: Math.min(ungraded[0]!, mid * 0.6), mid, high: Math.max(ungraded.at(-1)!, mid * 1.4) }
-    reasons.push(`${recently}. Based on ${many(ungraded.length, 'recent sale')} that gave no grade, so the range is wide.`)
-    explainLimit(median(ungraded), mid)
+    headline = held.headline
+    reasons.push(`${recently}. Based on ${many(ungraded.length, 'recent sale')} that gave no grade, so the range is wide.`, ...held.why)
   } else if (vague.length > 0) {
+    const held = fromSales(amountsOf(vague), 0.25)
     basis = 'older-sales'
-    headline = around(amountsOf(vague))
-    reasons.push(vague.length === undated.length ? `${recently}. Based on ${many(vague.length, 'sale')} with no date, which may be old.` : `${recently}. Based on ${many(vague.length, 'older sale')} that gave no grade.`)
-    explainLimit(median(amountsOf(vague)), headline.mid)
+    headline = held.headline
+    const kind = undated.length === vague.length ? ' with no date, which may be old' : undated.length === 0 ? ' that gave no grade' : ' that gave no grade or no date'
+    reasons.push(`${recently}. Based on ${many(vague.length, undated.length === 0 ? 'older sale' : 'sale')}${kind}.`, ...held.why)
   } else if (guides.length > 0) {
+    const held = fromLists(guides, 0.25)
     basis = 'web-prices'
-    headline = around(guides)
-    reasons.push(`No recent sales. Based on ${many(guides.length, 'price guide entry', 'price guide entries')}.`)
-    explainLimit(median(guides), headline.mid)
-  } else if (guess && guess.mid <= offer) {
+    headline = held.headline
+    reasons.push(`No recent sales. Based on ${many(guides.length, 'price guide entry', 'price guide entries')}.`, ...held.why)
+  } else if (guess && guess.mid <= offer && !(onlyWorse && asked.length > 0)) {
     basis = 'other-grades'
     headline = { low: guess.low, mid: guess.mid, high: Math.min(guess.high, offer) }
     reasons.push(`No sales in about this grade in the last ${OLDEST_USEFUL / 12} years.`, guess.reason)
   } else if (offered.length > 0) {
+    const held = fromLists(offered, 0.25)
     basis = 'web-prices'
-    headline = around(offered)
-    reasons.push(`No recent sales. Based on ${many(offered.length, 'asking price')}, and coins often sell for less than asked.`)
-    explainLimit(median(offered), headline.mid)
+    headline = held.headline
+    reasons.push(`No recent sales. Based on ${many(offered.length, 'asking price')}, and coins often sell for less than asked.`, ...held.why)
   }
 
-  if (input.melt) {
+  // The coin can always be melted, and one that is still money can be spent. The better of the two is the least it is worth.
+  const floors = [
+    input.melt && { value: input.melt.value, basis: 'metal-only' as const, alone: 'This is only what the metal is worth.', above: `The ${input.melt.metal} alone is worth more than collectors were paying, so the metal sets the value.` },
+    input.faceValue !== null && { value: input.faceValue, basis: 'face-value' as const, alone: 'The coin is still money, so this is its face value.', above: 'The coin is still money and its face value is more than collectors were paying, so the face value counts.' },
+  ].filter((floor) => floor !== null && floor !== false)
+  const floor = floors.sort((a, b) => b.value - a.value)[0]
+  if (floor) {
     if (!headline) {
-      basis = 'metal-only'
-      headline = { low: input.melt.value, mid: input.melt.value, high: input.melt.value }
-      reasons.push('No collector prices were found. This is only what the metal is worth.')
-    } else if (headline.mid < input.melt.value) {
-      const floor = input.melt.value
-      headline = { low: Math.max(headline.low, floor), mid: floor, high: Math.max(headline.high, floor) }
-      reasons.push(`The ${input.melt.metal} alone is worth more than collectors were paying, so the metal sets the value.`)
-    } else if (headline.low < input.melt.value) {
-      headline = { ...headline, low: input.melt.value }
+      basis = floor.basis
+      headline = { low: floor.value, mid: floor.value, high: floor.value }
+      reasons.push(`${input.searched ? 'No collector prices were found.' : 'The search for collector prices has not finished.'} ${floor.alone}`)
+    } else if (headline.mid < floor.value) {
+      headline = { low: Math.max(headline.low, floor.value), mid: floor.value, high: Math.max(headline.high, floor.value) }
+      reasons.push(floor.above)
+    } else if (headline.low < floor.value) {
+      headline = { ...headline, low: floor.value }
     }
   }
 
   if (headline) {
-    if (!input.issueKnown && basis !== 'metal-only') reasons.push('The exact year and mint were not matched, and those can change the price a lot.')
+    if (!input.issueKnown && basis !== 'metal-only' && basis !== 'face-value') reasons.push('The exact year and mint were not matched, and those can change the price a lot.')
     if (input.identityConfidence !== 'high') reasons.push('The coin itself was not identified with full confidence.')
     if (input.gradeConfidence === 'low') reasons.push('The photos leave the condition open.')
     if (input.problems.length > 0) reasons.push(`Damaged coins usually sell below this range (${input.problems.join(', ')}).`)
@@ -289,6 +317,7 @@ export function valueCoin(input: ValuationInput): Valuation {
     sales: { months: input.months, used: used.length, average: used.length ? mean(used) : null, median: used.length ? median(used) : null, records },
     estimates: [...input.estimates].sort((a, b) => rank(a.grade) - rank(b.grade)),
     melt: input.melt,
+    faceValue: input.faceValue,
     droppedUntraced: input.droppedUntraced,
   }
 }

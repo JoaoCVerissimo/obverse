@@ -4,7 +4,7 @@ import { UserError } from './errors.ts'
 import { convert, pricePerGram } from './metals.ts'
 import { catalogueEntry, cataloguePrices, NumistaSession, type NumistaSale } from './numista.ts'
 import type { Settings } from './settings.ts'
-import { readMetal, valueCoin } from './valuation.ts'
+import { euroFaceValue, readMetal, valueCoin } from './valuation.ts'
 
 const messageOf = (error: unknown, fallback: string) => (error instanceof UserError ? error.message : fallback)
 
@@ -61,7 +61,8 @@ export async function correctedAppraisal(coin: Coin, settings: Settings): Promis
 async function saleRecord(sale: NumistaSale, issueId: number | null, currency: Currency): Promise<PriceRecord | null> {
   if (!sale.price) return null
   const amount = sale.price.converted_amount ?? (await convert(sale.price.amount, sale.price.currency, currency).catch(() => null))
-  if (amount === null) return null
+  // A price of 0 means the lot did not sell or the price is missing.
+  if (amount === null || amount <= 0) return null
   const premium = sale.price.premium_included === false ? 'before buyer’s premium' : null
   return {
     source: sale.auction_house.name,
@@ -96,6 +97,15 @@ async function meltValue(coin: Coin, catalogue: CatalogueEntry | null, currency:
   const { price, asOf } = await pricePerGram(metal.metal, currency)
   const pureGrams = weight * metal.fineness
   return { metal: metal.metal, pureGrams, pricePerGram: price, value: pureGrams * price, asOf }
+}
+
+/** Null for a coin that may be a copy, or one the catalogue says is no longer money. */
+async function faceValue(coin: Coin, catalogue: CatalogueEntry | null, currency: Currency): Promise<number | null> {
+  const { identity, authenticityConcern } = coin.appraisal
+  // After a correction to another coin, the agent's denomination belongs to the old one.
+  if (authenticityConcern || catalogue?.demonetized || coin.correction.numistaTypeId !== null) return null
+  const euros = euroFaceValue(identity.denomination, identity.year)
+  return euros === null ? null : convert(euros, 'EUR', currency).catch(() => null)
 }
 
 function measurementWarnings(coin: Coin, catalogue: CatalogueEntry | null): string[] {
@@ -134,13 +144,14 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
   const webPrices = webPricesFit(coin, catalogue) ? coin.webPrices : []
   if (webPrices.length < coin.webPrices.length) warnings.push('The web prices found earlier were for another version or year of this coin, so they are left out. Search the web again to price this one.')
   const knownIssue = catalogue?.issueId ?? null
-  const [auctionRecords, webRecords, melt] = await Promise.all([
+  const [auctionRecords, webRecords, melt, face] = await Promise.all([
     Promise.all(sales.map((sale) => saleRecord(sale, knownIssue, currency))),
     Promise.all(webPrices.map((price) => webRecord(price, strike, currency))),
     meltValue(coin, catalogue, currency).catch(() => {
       warnings.push('The metal price is not available right now, so the value of the metal is missing.')
       return null
     }),
+    faceValue(coin, catalogue, currency),
   ])
   warnings.push(...measurementWarnings(coin, catalogue))
 
@@ -162,11 +173,13 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
       highest: corrected ?? condition.highest,
       gradeConfidence: corrected ? 'high' : condition.confidence,
       identityConfidence: typeChosenByHand ? 'high' : identity.confidence,
-      // Without a catalogue, a year read from the coin is what ties a price to it.
-      issueKnown: catalogue ? knownIssue !== null : identity.year !== null,
+      // Without a catalogue, a year read from the coin is what ties a price to it. A type that never had one has nothing to miss.
+      issueKnown: catalogue ? knownIssue !== null : identity.year !== null || identity.undated,
       estimates,
       records: [...auctionRecords, ...webRecords].filter((record) => record !== null),
       melt,
+      faceValue: face,
+      searched: Boolean(coin.webPricesAt) || catalogue !== null,
       problems: condition.problems.map((problem) => problem.kind.replace('-', ' ')),
       droppedUntraced,
     }),

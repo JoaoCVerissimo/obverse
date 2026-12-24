@@ -18,6 +18,11 @@ export const MODEL = process.env.OBVERSE_MODEL ?? 'claude-opus-5-6'
 
 export type Content = SDKUserMessage['message']['content']
 
+export interface ToolCall {
+  name: string
+  input: Record<string, unknown>
+}
+
 export interface AgentRequest<T> {
   settings: Settings
   system: string
@@ -30,8 +35,8 @@ export interface AgentRequest<T> {
   maxTurns: number
   signal: AbortSignal
   onToolCall?: (name: string, input: Record<string, unknown>) => void
-  /** Receives the raw text of every tool result, so prices can be traced to a page. */
-  onToolText?: (text: string) => void
+  /** Receives the raw text of every tool result and the call it answers, so prices can be traced to a page. */
+  onToolText?: (text: string, call: ToolCall | undefined) => void
 }
 
 export interface AgentResult<T> {
@@ -78,6 +83,7 @@ export async function runAgent<T>(request: AgentRequest<T>): Promise<AgentResult
 
   const started = Date.now()
   const webTools = request.webTools ?? []
+  const calls = new Map<string, ToolCall>()
   let stderr = ''
   try {
     const stream = query({
@@ -111,11 +117,14 @@ export async function runAgent<T>(request: AgentRequest<T>): Promise<AgentResult
       if (message.type === 'assistant') {
         if (message.error) throw claudeError(message.error, settings)
         for (const block of message.message.content) {
-          if (block.type === 'tool_use') request.onToolCall?.(block.name.replace('mcp__coin__', ''), block.input as Record<string, unknown>)
+          if (block.type !== 'tool_use') continue
+          const call = { name: block.name.replace('mcp__coin__', ''), input: block.input as Record<string, unknown> }
+          calls.set(block.id, call)
+          request.onToolCall?.(call.name, call.input)
         }
       } else if (message.type === 'user' && Array.isArray(message.message.content)) {
         for (const block of message.message.content) {
-          if (block.type === 'tool_result') request.onToolText?.(textOf(block.content))
+          if (block.type === 'tool_result') request.onToolText?.(textOf(block.content), calls.get(block.tool_use_id))
         }
       } else if (message.type === 'result') {
         if (message.subtype !== 'success') {

@@ -62,6 +62,15 @@ const positive = (value: FormDataEntryValue | null, max: number): number | null 
   return number
 }
 
+function ownerInput(form: FormData): OwnerInput {
+  const note = form.get('note')
+  return {
+    weightGrams: positive(form.get('weight'), 5000),
+    diameterMm: positive(form.get('diameter'), 500),
+    note: typeof note === 'string' && note.trim() ? note.trim().slice(0, 500) : null,
+  }
+}
+
 function savedCoin(id: string) {
   const coin = getCoin(id)
   if (!coin) throw new UserError('This coin is not in your collection.', { status: 404 })
@@ -144,12 +153,7 @@ export function createApp(options: AppOptions) {
     const form = await c.req.formData()
     const [front, back] = [form.get('front'), form.get('back')]
     if (!(front instanceof File) || !(back instanceof File)) throw new UserError('Both sides of the coin are needed.')
-    const note = form.get('note')
-    const owner: OwnerInput = {
-      weightGrams: positive(form.get('weight'), 5000),
-      diameterMm: positive(form.get('diameter'), 500),
-      note: typeof note === 'string' && note.trim() ? note.trim().slice(0, 500) : null,
-    }
+    const owner = ownerInput(form)
     const photos = {
       front: await normalisePhoto(Buffer.from(await front.arrayBuffer())),
       back: await normalisePhoto(Buffer.from(await back.arrayBuffer())),
@@ -195,6 +199,14 @@ export function createApp(options: AppOptions) {
     // A photo never changes once saved, and its address contains a random id.
     c.header('Cache-Control', 'private, max-age=31536000, immutable')
     return c.body(new Uint8Array(photo), 200, { 'Content-Type': 'image/jpeg' })
+  })
+
+  api.post('/coins/:id/examine', async (c) => {
+    const coin = savedCoin(c.req.param('id'))
+    const owner = ownerInput(await c.req.formData())
+    const [front, back] = await Promise.all([readPhoto(coin.id, 'front'), readPhoto(coin.id, 'back')])
+    if (!front || !back) throw new UserError('The photos of this coin are missing.', { hint: 'Add the coin again with new photos.', status: 404 })
+    return c.json({ jobId: startEvaluation({ front, back }, owner, coin).id }, 202)
   })
 
   api.post('/coins/:id/web-prices', (c) => c.json({ jobId: startWebPrices(c.req.param('id')).id }, 202))
