@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Grade, PriceRecord } from '../shared/types.ts'
-import { estimateAt, median, monthsBefore, quantile, readMetal, selectSales, valueCoin, type ValuationInput } from '../server/valuation.ts'
+import { estimateAt, euroFaceValue, median, monthsBefore, quantile, readMetal, selectSales, valueCoin, type ValuationInput } from '../server/valuation.ts'
 
 const now = new Date('2026-12-22T12:00:00Z')
 
@@ -34,6 +34,8 @@ const input = (extra: Partial<ValuationInput> = {}): ValuationInput => ({
   estimates: [],
   records: [],
   melt: null,
+  faceValue: null,
+  searched: true,
   problems: [],
   droppedUntraced: 0,
   ...extra,
@@ -64,6 +66,32 @@ describe('readMetal', () => {
   it.each(['Copper-nickel', 'Nickel clad copper-nickel', 'Silver plated copper', 'Copper-nickel clad copper', 'Billon (.350 silver)', 'Nordic gold', 'Silver', '', null])('gives no metal value to %s', (text) =>
     expect(readMetal(text)).toBeNull(),
   )
+})
+
+describe('euroFaceValue', () => {
+  it.each([
+    ['2 euro', '2016', 2],
+    ['2 Euros', '2007', 2],
+    ['7,50 euros', '2017', 7.5],
+    ['2.5 euro', '2010', 2.5],
+    ['2½ euro', '2010', 2.5],
+    ['2 1/2 euro', '2010', 2.5],
+    ['1/4 euro', '2006', 0.25],
+    ['€10', '2004', 10],
+    ['50 euro cent', '2002', 0.5],
+    ['20 Euro-Cents', '2002', 0.2],
+    ['5 euro', '1143-2015', 5],
+  ])('reads %s of %s', (denomination, year, value) => expect(euroFaceValue(denomination, year)).toBe(value))
+
+  it.each([
+    ['200 escudos', '1993'],
+    ['50 cents', '2005'],
+    ['2 europa', '2002'],
+    ['2 euro', '1997'],
+    ['2 euro', null],
+    ['euro', '2002'],
+    ['', '2002'],
+  ])('gives nothing for %s of %s', (denomination, year) => expect(euroFaceValue(denomination, year)).toBeNull())
 })
 
 describe('estimateAt', () => {
@@ -252,6 +280,16 @@ describe('valueCoin', () => {
   it('falls back to metal, then to nothing', () => {
     expect(valueCoin(input({ melt: melt(14) }))).toMatchObject({ basis: 'metal-only', confidence: 'low', headline: { mid: 14 } })
     expect(valueCoin(input())).toMatchObject({ basis: 'none', headline: null })
+  })
+  it('never values a coin that is still money below its face value', () => {
+    const worn = valueCoin(input({ records: [sale(1.5), sale(1.6), sale(1.8)], faceValue: 2 }))
+    expect(worn.headline).toEqual({ low: 2, mid: 2, high: 2 })
+    expect(worn.reasons.join(' ')).toContain('still money')
+    expect(valueCoin(input({ faceValue: 10 }))).toMatchObject({ basis: 'face-value', headline: { mid: 10 } })
+  })
+  it('uses the metal or the face value, whichever is more', () => {
+    expect(valueCoin(input({ faceValue: 10, melt: melt(18) }))).toMatchObject({ basis: 'metal-only', headline: { mid: 18 } })
+    expect(valueCoin(input({ faceValue: 10, melt: melt(7) }))).toMatchObject({ basis: 'face-value', headline: { mid: 10 } })
   })
   it('is only as sure as the weakest step', () => {
     const records = Array.from({ length: 9 }, (_, index) => sale(10 + index))

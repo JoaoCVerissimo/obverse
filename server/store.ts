@@ -15,8 +15,9 @@ db.exec(`
 
 function parse(row: unknown): Coin {
   const coin = JSON.parse((row as { body: string }).body) as Coin
-  // Coins saved before strikes were recorded.
+  // Coins saved before these were recorded.
   coin.appraisal.identity.strike ??= 'ordinary'
+  coin.appraisal.identity.undated ??= false
   for (const price of coin.webPrices) price.strike ??= null
   return coin
 }

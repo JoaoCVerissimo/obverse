@@ -46,6 +46,7 @@ export const AppraisalSchema = z.object({
     issuer: z.string().describe('Country or issuing authority, in English.'),
     denomination: z.string(),
     year: z.string().nullable().describe('The date exactly as read on the coin, or null if it cannot be read.'),
+    undated: z.boolean().describe('True when this type never carried a date, like most medieval coins. False when it has one, even if it is too worn to read.'),
     mintMark: z.string().nullable(),
     strike: z.enum(STRIKES).describe('proof: mirror-like fields with a frosted design and square rims, made for collectors. ordinary: everything else, including uncirculated coins from mint sets.'),
     ruler: z.string().nullable().describe('Ruler or period, if it applies.'),
@@ -136,7 +137,7 @@ export interface Valuation {
   computedAt: string
   /** The answer. Null when no source had a usable price. */
   headline: { low: number; mid: number; high: number } | null
-  basis: 'recent-sales' | 'catalogue-estimate' | 'older-sales' | 'other-grades' | 'web-prices' | 'metal-only' | 'none'
+  basis: 'recent-sales' | 'catalogue-estimate' | 'older-sales' | 'other-grades' | 'web-prices' | 'metal-only' | 'face-value' | 'none'
   confidence: Confidence
   /** Plain sentences on how the number was reached and what weakens it. */
   reasons: string[]
@@ -149,6 +150,8 @@ export interface Valuation {
   }
   estimates: GradePrice[]
   melt: { metal: string; pureGrams: number; pricePerGram: number; value: number; asOf: string } | null
+  /** What the coin can still be spent for, in the valuation's currency. */
+  faceValue: number | null
   /** Web prices the agent reported that could not be traced to a page it opened. */
   droppedUntraced: number
 }
