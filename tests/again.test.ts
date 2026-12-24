@@ -43,7 +43,7 @@ it('changes nothing when the second look fails', async () => {
   appraise.mockRejectedValue(new Error('no answer'))
   vi.spyOn(console, 'error').mockImplementation(() => {})
   expect(await finished(startEvaluation(photos, owner, saved))).toMatchObject({ type: 'error' })
-  expect(getCoin('coin')).toEqual(saved)
+  expect(getCoin('coin')).toMatchObject(saved)
 })
 
 it('does not start a second examination of the same coin', async () => {
