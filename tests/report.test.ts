@@ -26,7 +26,7 @@ it('gives a euro coin without prices its face value, unless it may be a copy', a
 })
 
 it('does not hold a missing date against a type that never had one', async () => {
-  const webPrices = [20, 22, 24].map((amount): WebPrice => ({ source: 's', title: 'Ceitil', url: 'https://example.com', date: new Date().toISOString().slice(0, 10), grade: 'vf', amount, currency: 'EUR', kind: 'auction', exactIssue: true }))
+  const webPrices = [20, 22, 24].map((amount) => ({ source: 's', title: 'Ceitil', url: 'https://example.com', date: new Date().toISOString().slice(0, 10), grade: 'vf', amount, currency: 'EUR', kind: 'auction', exactIssue: true }) as WebPrice)
   const medieval = { title: 'Ceitil', denomination: '1 ceitil', year: null }
   expect((await buildReport(coin({ ...medieval, undated: true }, { webPrices }), settings)).valuation.confidence).toBe('medium')
   const unread = (await buildReport(coin({ ...medieval, undated: false }, { webPrices }), settings)).valuation
