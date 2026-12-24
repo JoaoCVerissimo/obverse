@@ -36,6 +36,8 @@ A coin is never valued below its metal. When only the weaker sources are left, i
 
 If the grade, the year or the coin is wrong, click the right one in the report and the price follows.
 
+Many commemoratives exist twice with the same design: an ordinary coin in base metal and a proof in silver or gold. The report says which one it sees, and prices of one are never used for the other.
+
 ## Keys
 
 Both are set in **Settings**. They are saved in `data/settings.json`, which only your user account can read, and are never sent back to the browser.
