@@ -26,7 +26,7 @@ To build the app, open the `android` folder in [Android Studio](https://develope
 
 ```sh
 cd android
-./gradlew installDebug
+./gradlew installRelease
 ```
 
 The connection between the two is not encrypted, so use it only on a Wi-Fi you trust.

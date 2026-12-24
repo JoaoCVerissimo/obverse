@@ -87,6 +87,8 @@ export function keepPhone(keep: boolean): PhoneAccess {
   return phoneAccess()!
 }
 
+let complained = false
+
 /**
  * Brings a kept phone back after a restart, and keeps checking. It listens only at
  * the address the phone knows, because Wi-Fi can come up after Obverse does, and
@@ -96,7 +98,10 @@ export async function resumePhone(listener: RequestListener, port: number): Prom
   const { keptPhone } = getSettings()
   if (keptPhone && active && !isHere(keptPhone.address)) close()
   if (keptPhone && !active && isHere(keptPhone.address)) {
-    await listen(listener, port, keptPhone.address, keptPhone.token).catch((error: UserError) => console.error(`Your phone cannot connect. ${error.message}`))
+    await listen(listener, port, keptPhone.address, keptPhone.token).catch((error: UserError) => {
+      if (!complained) console.error(`Your phone cannot connect. ${error.message}`)
+      complained = true
+    })
   }
   setTimeout(() => void resumePhone(listener, port), LOOK_AGAIN_AFTER).unref()
 }

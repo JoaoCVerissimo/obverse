@@ -10,6 +10,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
@@ -19,6 +21,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -134,8 +137,13 @@ class MainActivity : ComponentActivity() {
         page.stopLoading()
         findViewById<TextView>(R.id.title).setText(title)
         findViewById<TextView>(R.id.text).text = text?.let(::getString)
-        findViewById<View>(R.id.again).isVisible = title == R.string.unreachable_title
-        findViewById<View>(R.id.scan).isVisible = text != null
+        val again = findViewById<View>(R.id.again)
+        val scan = findViewById<Button>(R.id.scan)
+        again.isVisible = title == R.string.unreachable_title || title == R.string.stopped_title
+        scan.isVisible = text != null
+        // One copper button: whichever is the thing to do next.
+        scan.setBackgroundResource(if (again.isVisible) R.drawable.button_plain else R.drawable.button)
+        scan.setTextColor(getColor(if (again.isVisible) R.color.ink else R.color.on_copper))
         notice.isVisible = true
     }
 
@@ -180,8 +188,17 @@ class MainActivity : ComponentActivity() {
                 if (url.toUri().path.orEmpty().startsWith("/examine/")) window.addFlags(FLAG_KEEP_SCREEN_ON) else window.clearFlags(FLAG_KEEP_SCREEN_ON)
             }
 
+            // Android may stop the page to free memory while the camera is open. A page that
+            // crashed waits for a tap instead, or it could crash and reload without end.
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                recreate()
+                answer(null)
+                val place = page.parent as ViewGroup
+                place.removeView(page)
+                page.destroy()
+                page = WebView(this@MainActivity)
+                place.addView(page, 0, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                preparePage()
+                if (detail.didCrash()) show(R.string.stopped_title, R.string.stopped_text) else connect()
                 return true
             }
         }

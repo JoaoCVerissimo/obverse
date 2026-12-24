@@ -12,6 +12,9 @@
     <string name="unreachable_text">Check that your computer is on, that Obverse is running, and that this phone is on the same Wi-Fi.\n\nIf all of that is right, open Settings in Obverse on your computer. It tells you if you need to scan a new code.</string>
     <string name="try_again">Try again</string>
 
+    <string name="stopped_title">The page stopped</string>
+    <string name="stopped_text">Your coins are safe on your computer. An examination that was running there goes on.</string>
+
     <string name="forgotten_title">This phone is not connected any more</string>
     <string name="forgotten_text">The connection was turned off on your computer. Open Settings in Obverse there, choose Connect a phone, and scan the new code.</string>
 

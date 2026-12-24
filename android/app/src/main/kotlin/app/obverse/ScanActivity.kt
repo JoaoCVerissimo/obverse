@@ -6,6 +6,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.camera.core.ImageProxy
+import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.core.view.ViewCompat
@@ -35,6 +36,7 @@ class ScanActivity : ComponentActivity() {
         }
 
         val camera = LifecycleCameraController(this)
+        camera.setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
         camera.setImageAnalysisAnalyzer(worker) { image ->
             val text = image.use(::read) ?: return@setImageAnalysisAnalyzer
             runOnUiThread {
