@@ -130,10 +130,10 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
     }
   }
 
-  const knownIssue = catalogue?.issueId ?? null
   const strike = effectiveStrike(coin, catalogue)
   const webPrices = webPricesFit(coin, catalogue) ? coin.webPrices : []
   if (webPrices.length < coin.webPrices.length) warnings.push('The web prices found earlier were for another version or year of this coin, so they are left out. Search the web again to price this one.')
+  const knownIssue = catalogue?.issueId ?? null
   const [auctionRecords, webRecords, melt] = await Promise.all([
     Promise.all(sales.map((sale) => saleRecord(sale, knownIssue, currency))),
     Promise.all(webPrices.map((price) => webRecord(price, strike, currency))),
