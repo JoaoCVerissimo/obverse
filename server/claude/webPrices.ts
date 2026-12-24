@@ -2,7 +2,7 @@
  * Looks for prices on the web when the catalogue has none.
  *
  * A model can misremember a price, so nothing is taken on its word: a record is
- * kept only if its link AND its amount both appear in text a tool returned.
+ * kept only if its link AND its amount both appear on the same page a tool returned.
  */
 import { z } from 'zod'
 import { GRADES, GRADE_INFO, type Appraisal, type Currency, type WebPrice } from '../../shared/types.ts'
@@ -56,15 +56,25 @@ function readings(printed: string): number[] {
   ].filter(Number.isFinite)
 }
 
-const bareUrl = (url: string) =>
-  url
+/**
+ * True when the text holds this very address, not a longer one that starts the same: /lot/7 is not /lot/77.
+ * A query in the cited link must match too, because many shops name the coin only there (item.php?id=7).
+ */
+function mentions(text: string, url: string): boolean {
+  const address = url
     .replace(/^https?:\/\/(www\.)?/, '')
-    .replace(/[?#].*$/, '')
+    .replace(/#.*$/, '')
     .replace(/\/$/, '')
+  for (let at = text.indexOf(address); at !== -1; at = text.indexOf(address, at + 1)) {
+    if (!/^(\/?[\w%-]|\.\w)/.test(text.slice(at + address.length))) return true
+  }
+  return false
+}
 
-export function traced(price: { url: string; amount: number }, seen: string): boolean {
+/** A page is one tool answer. An amount read on one page says nothing about a link on another. */
+export function traced(price: { url: string; amount: number }, pages: string[]): boolean {
   if (!URL.canParse(price.url) || !/^https?:$/.test(new URL(price.url).protocol)) return false
-  return seen.includes(bareUrl(price.url)) && amountAppears(price.amount, seen)
+  return pages.some((page) => mentions(page, price.url) && amountAppears(price.amount, page))
 }
 
 export async function researchPrices(input: {
@@ -75,7 +85,7 @@ export async function researchPrices(input: {
   onAction: (text: string) => void
 }): Promise<AgentResult<{ prices: WebPrice[]; dropped: number }>> {
   const { identity, specs, condition } = input.appraisal
-  let seen = ''
+  const pages: string[] = []
   const result = await runAgent({
     settings: input.settings,
     system: SYSTEM,
@@ -97,16 +107,15 @@ export async function researchPrices(input: {
     maxTurns: 16,
     signal: input.signal,
     onToolCall: (name, args) => {
-      // A link the agent opened counts as seen, together with the text that came back.
-      if (name === 'WebFetch' && typeof args.url === 'string') seen += `\n${args.url}\n`
       const text = describeAction(name, args)
       if (text) input.onAction(text)
     },
-    onToolText: (text) => {
-      seen += `\n${text}\n`
+    onToolText: (text, call) => {
+      // An opened page does not always repeat its own address.
+      pages.push(call?.name === 'WebFetch' && typeof call.input.url === 'string' ? `${call.input.url}\n${text}` : text)
     },
   })
-  const prices = result.output.prices.filter((price) => traced(price, seen))
+  const prices = result.output.prices.filter((price) => traced(price, pages))
   return { run: result.run, output: { prices: prices.map((price) => ({ ...price, date: validDate(price.date) })), dropped: result.output.prices.length - prices.length } }
 }
 

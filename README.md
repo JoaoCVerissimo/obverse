@@ -30,7 +30,7 @@ The price uses the first of these that has enough data:
 | Price guides, then asking prices | |
 | The value of the metal today | a silver, gold, platinum or palladium coin |
 
-A coin is never valued below its metal. Without a Numista key, a second agent searches the web for sales. A price it reports counts only if both the page address and the amount appear in what it actually read. Anything else is dropped, and the report says how many were.
+A coin is never valued below its metal. Without a Numista key, a second agent searches the web for sales. A price it reports counts only if the page address and the amount appear together in one page or search result it actually read. Anything else is dropped, and the report says how many were.
 
 If the grade, the year or the coin is wrong, click the right one in the report and the price follows.
 
