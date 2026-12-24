@@ -1,4 +1,7 @@
-/** Downloads the test photos. They stay out of the repository because each has its own licence. */
+/**
+ * Downloads the test photos. They stay out of the repository because each has its own licence.
+ * Wikimedia turns away scripts that ask for full-size originals, so coins.json links to its standard sizes.
+ */
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,7 +11,7 @@ import { coins, PHOTOS } from './coins.ts'
 await mkdir(PHOTOS, { recursive: true })
 
 async function download(url: string): Promise<Buffer> {
-  const response = await fetch(url, { headers: { 'User-Agent': 'obverse-eval/0.1 (test photo download)' }, signal: AbortSignal.timeout(60_000) })
+  const response = await fetch(url, { headers: { 'User-Agent': 'obverse-eval/0.1 (https://github.com/JoaoCVerissimo/obverse)' }, signal: AbortSignal.timeout(60_000) })
   if (response.status === 429) {
     const wait = Number(response.headers.get('retry-after')) || 60
     console.log(`Wikimedia asks for a pause. Run this again in ${wait} seconds; photos already saved are kept.`)

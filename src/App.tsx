@@ -27,7 +27,7 @@ export function App() {
         {section === 'examine' && id ? (
           <ExaminePage key={id} jobId={id} onReport={setFresh} />
         ) : section === 'coins' && id ? (
-          <CoinPage key={id} coinId={id} fresh={fresh?.coin.id === id ? fresh : null} />
+          <CoinPage key={id} coinId={id} fresh={fresh?.coin.id === id ? fresh : null} onReport={setFresh} />
         ) : section === 'settings' ? (
           <SettingsPage />
         ) : (

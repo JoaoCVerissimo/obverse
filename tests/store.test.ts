@@ -9,7 +9,7 @@ import type { Coin } from '../shared/types.ts'
 process.env.OBVERSE_DATA = mkdtempSync(join(tmpdir(), 'obverse-test-'))
 const { deleteCoin, getCoin, listCoins, saveCoin } = await import('../server/store.ts')
 
-const coin = (id: string, createdAt: string) => ({ id, createdAt, webPrices: [] }) as unknown as Coin
+const coin = (id: string, createdAt: string) => ({ id, createdAt, webPrices: [], appraisal: { identity: {} } }) as unknown as Coin
 
 it('keeps working after memory is cleaned up', async () => {
   // Node closes a SQLite connection once nothing refers to it, even if its statements are still in use.
@@ -31,4 +31,10 @@ it('saves, updates, lists newest first and deletes', () => {
   expect(deleteCoin('old')).toBe(true)
   expect(deleteCoin('old')).toBe(false)
   expect(getCoin('old')).toBeNull()
+})
+
+it('opens coins saved before strikes were recorded', () => {
+  saveCoin({ ...coin('early', '2026-01-01'), webPrices: [{ amount: 5 }] } as unknown as Coin)
+  expect(getCoin('early')).toMatchObject({ appraisal: { identity: { strike: 'ordinary' } }, webPrices: [{ amount: 5, strike: null }] })
+  deleteCoin('early')
 })
