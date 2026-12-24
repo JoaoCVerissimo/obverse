@@ -19,8 +19,10 @@ export const BASIS_TEXT: Record<Valuation['basis'], string> = {
   'recent-sales': 'From recent sales',
   'catalogue-estimate': 'From the catalogue',
   'older-sales': 'From older sales',
+  'other-grades': 'From sales in other grades',
   'web-prices': 'From listed prices',
   'metal-only': 'Metal only',
+  'face-value': 'Face value only',
   none: 'No price found',
 }
 
