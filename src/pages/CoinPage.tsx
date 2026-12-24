@@ -1,13 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { GRADE_INFO, type CoinReport, type PriceRecord } from '../../shared/types.ts'
 import { api, type CorrectionPatch } from '../api.ts'
 import { GradeScale } from '../components/GradeScale.tsx'
 import { ErrorNotice } from '../components/Notice.tsx'
+import { OwnerFields } from '../components/OwnerFields.tsx'
 import { chartRecords, SalesChart } from '../components/SalesChart.tsx'
 import { BASIS_TEXT, CONFIDENCE_TEXT, money, number, photoUrl, saleDate } from '../format.ts'
 import { go, Link } from '../router.tsx'
 
-export function CoinPage({ coinId, fresh }: { coinId: string; fresh: CoinReport | null }) {
+export function CoinPage({ coinId, fresh, onReport }: { coinId: string; fresh: CoinReport | null; onReport: (report: CoinReport | null) => void }) {
   const [report, setReport] = useState(fresh)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -20,17 +21,26 @@ export function CoinPage({ coinId, fresh }: { coinId: string; fresh: CoinReport 
     setBusy(true)
     setError(null)
     try {
-      setReport(await api.correct(coinId, patch))
+      const corrected = await api.correct(coinId, patch)
+      setReport(corrected)
+      // Coming back to this page must show the correction, not the first report.
+      onReport(corrected)
     } catch (caught) {
       setError(caught)
     } finally {
       setBusy(false)
     }
   }
+  /** The report on this page is about to be replaced, so coming back must fetch the new one. */
+  const follow = (jobId: string) => {
+    go(`/examine/${jobId}`)
+    onReport(null)
+  }
   const searchWeb = async () => {
     setBusy(true)
     try {
-      go(`/examine/${(await api.searchWeb(coinId)).jobId}`)
+      // Following a search must never start another one, even if it has ended since this page was opened.
+      follow(report?.runningJob ?? (await api.searchWeb(coinId)).jobId)
     } catch (caught) {
       setError(caught)
       setBusy(false)
@@ -105,6 +115,8 @@ export function CoinPage({ coinId, fresh }: { coinId: string; fresh: CoinReport 
         <Specs report={report} />
         <Identity report={report} busy={busy} onCorrect={correct} />
       </div>
+
+      <Again report={report} onStarted={follow} />
 
       <Sales records={valuation.sales.records} report={report} />
 
@@ -322,6 +334,49 @@ function Identity({ report, busy, onCorrect }: { report: CoinReport; busy: boole
               <li key={check}>{check}</li>
             ))}
           </ul>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+/** The way to correct a coin without a catalogue: say what you know and let the agent look again. */
+function Again({ report, onStarted }: { report: CoinReport; onStarted: (jobId: string) => void }) {
+  const { coin } = report
+  const [open, setOpen] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setSending(true)
+    setError(null)
+    try {
+      onStarted((await api.examineAgain(coin.id, new FormData(event.currentTarget))).jobId)
+    } catch (caught) {
+      setError(caught)
+      setSending(false)
+    }
+  }
+
+  return (
+    <Card title="Wrong coin, or more to add?" className="mt-5">
+      <p className="text-[15px]">Weigh it, measure it or write what you know, such as “silver version” or “the date is 1898”. The same photos are examined again and the new report replaces this one.</p>
+      {open ? (
+        <form onSubmit={submit} className="mt-4 grid items-end gap-4 sm:grid-cols-[1fr_1fr_2fr_auto]">
+          <OwnerFields owner={coin.owner} />
+          <button type="submit" disabled={sending} className="button-main px-6">
+            {sending ? 'Starting…' : 'Examine again'}
+          </button>
+        </form>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} className="button-plain mt-4">
+          Examine again
+        </button>
+      )}
+      {error !== null && (
+        <div className="mt-4">
+          <ErrorNotice error={error} />
         </div>
       )}
     </Card>

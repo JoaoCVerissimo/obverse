@@ -22,6 +22,8 @@ export interface Job {
   startedAt: number
   /** Known once the coin is saved. */
   coinId: string | null
+  /** Examines a saved coin again. */
+  secondLook: boolean
   report: CoinReport | null
   listeners: Set<() => void>
   controller: AbortController
@@ -33,11 +35,11 @@ export const runningJobFor = (coinId: string) => [...jobs.values()].find((job) =
 
 type Emit = (event: ProgressEvent) => void
 
-function startJob(work: (emit: Emit, signal: AbortSignal, job: Job) => Promise<CoinReport>, coinId: string | null = null): Job {
+function startJob(work: (emit: Emit, signal: AbortSignal, job: Job) => Promise<CoinReport>, coinId: string | null = null, secondLook = false): Job {
   if ([...jobs.values()].filter((job) => !job.finished).length >= MAX_RUNNING) {
     throw new UserError(`${MAX_RUNNING} coins are already being examined.`, { hint: 'Wait for one to finish.', status: 429 })
   }
-  const job: Job = { id: randomUUID(), events: [], finished: false, startedAt: Date.now(), coinId, report: null, listeners: new Set(), controller: new AbortController() }
+  const job: Job = { id: randomUUID(), events: [], finished: false, startedAt: Date.now(), coinId, secondLook, report: null, listeners: new Set(), controller: new AbortController() }
   jobs.set(job.id, job)
   const emit: Emit = (event) => {
     job.events.push(event)
@@ -73,20 +75,25 @@ async function addWebPrices(coin: Coin, emit: Emit, signal: AbortSignal): Promis
   return { coin: updated, dropped: found.output.dropped }
 }
 
-export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput): Job {
+/** Examines a new coin, or looks again at a saved one with what its owner has added. */
+export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput, earlier: Coin | null = null): Job {
+  const running = earlier && runningJobFor(earlier.id)
+  if (running?.secondLook) return running
+  // Joining the search would drop what the owner just typed without a word.
+  if (running) throw new UserError('Prices are being searched for this coin.', { hint: 'Wait until that finishes, or stop it, then examine the coin again.', status: 409 })
   return startJob(async (emit, signal, job) => {
     const settings = getSettings()
     const catalogue = settings.numistaKey ? new NumistaSession(settings.numistaKey) : null
 
     emit({ type: 'step', step: 'identify', state: 'start' })
-    const { output: appraisal, run } = await appraise({ settings, photos, owner, catalogue, signal, onAction: (text) => emit({ type: 'action', text }) })
+    const { output: appraisal, run } = await appraise({ settings, photos, owner, earlier: earlier?.appraisal ?? null, catalogue, signal, onAction: (text) => emit({ type: 'action', text }) })
     if (!appraisal.photos.isCoin) throw new UserError('These photos do not show a coin.', { hint: appraisal.photos.advice ?? 'Fill the frame with the coin and try again.' })
     if (!appraisal.photos.sameCoin) throw new UserError('The two photos show different coins.', { hint: 'Take the front and back of the same coin.' })
     emit({ type: 'step', step: 'identify', state: 'done', note: [appraisal.identity.title, appraisal.identity.year].filter(Boolean).join(', ') })
 
     let coin: Coin = {
-      id: randomUUID(),
-      createdAt: new Date().toISOString(),
+      id: earlier?.id ?? randomUUID(),
+      createdAt: earlier?.createdAt ?? new Date().toISOString(),
       owner,
       appraisal,
       correction: { grade: null, numistaTypeId: null, numistaIssueId: null },
@@ -94,28 +101,39 @@ export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput)
       webPricesAt: null,
       run,
     }
-    // Saved before prices, so a later failure never loses the paid part.
-    await savePhotos(coin.id, photos)
-    saveCoin(coin)
+    // A new coin is saved before prices, so a later failure never loses the paid part.
+    // A second look is saved only at the end, so stopping it keeps the first one whole.
+    if (!earlier) {
+      await savePhotos(coin.id, photos)
+      saveCoin(coin)
+    }
     job.coinId = coin.id
 
     emit({ type: 'step', step: 'prices', state: 'start' })
     let report = await buildReport(coin, settings, catalogue)
+    const searching = !hasPrice(report)
     let dropped = 0
-    if (!hasPrice(report)) {
+    let failure: string | null = null
+    if (searching) {
       try {
         ;({ coin, dropped } = await addWebPrices(coin, emit, signal))
-        saveCoin(coin)
-        report = await buildReport(coin, settings, catalogue, dropped)
       } catch (error) {
         if (signal.aborted) throw error
-        const reason = error instanceof UserError ? error.message : 'The web search failed.'
-        report = { ...report, warnings: [...report.warnings, `${reason} Prices from the web are missing.`] }
+        failure = `${error instanceof UserError ? error.message : 'The web search failed.'} Prices from the web are missing.`
       }
     }
+
+    // The coin may have been corrected or deleted while the search ran.
+    const latest = getCoin(coin.id)
+    if (!latest) throw new UserError('This coin was deleted during the examination.', { status: 404 })
+    // Corrections to an earlier answer say nothing about the new one.
+    if (!earlier) coin = { ...coin, correction: latest.correction }
+    saveCoin(coin)
+    if (searching) report = await buildReport(coin, settings, catalogue, dropped)
+    if (failure) report = { ...report, warnings: [...report.warnings, failure] }
     emit({ type: 'step', step: 'prices', state: 'done' })
     return report
-  })
+  }, earlier?.id ?? null, earlier !== null)
 }
 
 /** Asked for by hand, to add web prices to a saved coin. */

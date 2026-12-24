@@ -35,7 +35,7 @@ The price uses the first of these that has enough data:
 
 A coin is never valued below its metal, and a euro coin never below its face value. When only the weaker sources are left, it is never valued above what better coins sold for, and a price guide never counts for more than what coins as good as yours are offered at. Without a Numista key, a second agent searches the web for sales. A price it reports counts only if both the page address and the amount appear in what it actually read. Anything else is dropped, and the report says how many were.
 
-If the grade, the year or the coin is wrong, click the right one in the report and the price follows.
+If the grade is wrong, click the right one in the report and the price follows. With a Numista key you can choose another year or coin the same way. Without one, choose **Examine again** and say what you know, such as the weight or the right year.
 
 Many commemoratives exist twice with the same design: an ordinary coin in base metal and a proof in silver or gold. The report says which one it sees, and prices of one are never used for the other.
 
