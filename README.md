@@ -27,8 +27,9 @@ The price uses the first of these that has enough data:
 | Sales in the last 12 months, in about the same grade | 3 or more sales |
 | The Numista estimate for that grade and year | a Numista key |
 | Sales up to 5 years old, or recent sales without a grade | |
-| Sales with no date, then price guides | |
-| Sales in clearly better or worse condition, then asking prices | |
+| Older sales with no grade or no date, then price guides | |
+| Sales in clearly better or worse condition, unless coins as good as yours are for sale for less | |
+| Asking prices | |
 | The value of the metal today | a silver, gold, platinum or palladium coin |
 | The face value | a euro coin |
 
