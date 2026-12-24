@@ -58,9 +58,12 @@ export async function correctedAppraisal(coin: Coin, settings: Settings): Promis
   }
 }
 
-async function saleRecord(sale: NumistaSale, issueId: number | null, currency: Currency): Promise<PriceRecord | null> {
+/** Null when there is no exchange rate. */
+type Exchange = (amount: number, from: string) => Promise<number | null>
+
+async function saleRecord(sale: NumistaSale, issueId: number | null, exchange: Exchange): Promise<PriceRecord | null> {
   if (!sale.price) return null
-  const amount = sale.price.converted_amount ?? (await convert(sale.price.amount, sale.price.currency, currency).catch(() => null))
+  const amount = sale.price.converted_amount ?? (await exchange(sale.price.amount, sale.price.currency))
   // A price of 0 means the lot did not sell or the price is missing.
   if (amount === null || amount <= 0) return null
   const premium = sale.price.premium_included === false ? 'before buyer’s premium' : null
@@ -81,8 +84,8 @@ async function saleRecord(sale: NumistaSale, issueId: number | null, currency: C
   }
 }
 
-async function webRecord(price: Coin['webPrices'][number], strike: Strike, currency: Currency): Promise<PriceRecord | null> {
-  const amount = await convert(price.amount, price.currency, currency).catch(() => null)
+async function webRecord(price: Coin['webPrices'][number], strike: Strike, exchange: Exchange): Promise<PriceRecord | null> {
+  const amount = await exchange(price.amount, price.currency)
   if (amount === null) return null
   // A proof and an ordinary coin of the same year are different coins to a buyer.
   return { ...price, exactIssue: price.exactIssue && (price.strike ?? strike) === strike, amount, original: { amount: price.amount, currency: price.currency }, gradeNote: null, leftOut: null }
@@ -144,15 +147,22 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
   const webPrices = webPricesFit(coin, catalogue) ? coin.webPrices : []
   if (webPrices.length < coin.webPrices.length) warnings.push('The web prices found earlier were for another version or year of this coin, so they are left out. Search the web again to price this one.')
   const knownIssue = catalogue?.issueId ?? null
+  let unconverted = 0
+  const exchange: Exchange = async (amount, from) => {
+    const converted = await convert(amount, from, currency).catch(() => null)
+    if (converted === null) unconverted += 1
+    return converted
+  }
   const [auctionRecords, webRecords, melt, face] = await Promise.all([
-    Promise.all(sales.map((sale) => saleRecord(sale, knownIssue, currency))),
-    Promise.all(webPrices.map((price) => webRecord(price, strike, currency))),
+    Promise.all(sales.map((sale) => saleRecord(sale, knownIssue, exchange))),
+    Promise.all(webPrices.map((price) => webRecord(price, strike, exchange))),
     meltValue(coin, catalogue, currency).catch(() => {
       warnings.push('The metal price is not available right now, so the value of the metal is missing.')
       return null
     }),
     faceValue(coin, catalogue, currency),
   ])
+  if (unconverted > 0) warnings.push(`${unconverted === 1 ? '1 price in another currency is' : `${unconverted} prices in other currencies are`} left out, because no exchange rate was found.`)
   warnings.push(...measurementWarnings(coin, catalogue))
 
   const { condition, identity } = coin.appraisal

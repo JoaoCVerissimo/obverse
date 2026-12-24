@@ -11,6 +11,7 @@ import { getSettings } from './settings.ts'
 import { getCoin, saveCoin } from './store.ts'
 
 const TIME_LIMIT = 8 * 60_000
+const TOO_LONG = `This took longer than ${TIME_LIMIT / 60_000} minutes, so it was stopped.`
 const KEEP_FINISHED = 10 * 60_000
 /** Each run starts its own Claude process, so only a few at once. */
 const MAX_RUNNING = 3
@@ -35,7 +36,7 @@ export const runningJobFor = (coinId: string) => [...jobs.values()].find((job) =
 
 type Emit = (event: ProgressEvent) => void
 
-function startJob(work: (emit: Emit, signal: AbortSignal, job: Job) => Promise<CoinReport>, coinId: string | null = null, secondLook = false): Job {
+function startJob(work: (emit: Emit, signal: AbortSignal, job: Job) => Promise<CoinReport>, coinId: string | null = null, secondLook = false, timeLimit = TIME_LIMIT): Job {
   if ([...jobs.values()].filter((job) => !job.finished).length >= MAX_RUNNING) {
     throw new UserError(`${MAX_RUNNING} coins are already being examined.`, { hint: 'Wait for one to finish.', status: 429 })
   }
@@ -46,7 +47,7 @@ function startJob(work: (emit: Emit, signal: AbortSignal, job: Job) => Promise<C
     if (event.type === 'done' || event.type === 'error') job.finished = true
     for (const listener of job.listeners) listener()
   }
-  const signal = AbortSignal.any([job.controller.signal, AbortSignal.timeout(TIME_LIMIT)])
+  const signal = AbortSignal.any([job.controller.signal, AbortSignal.timeout(timeLimit)])
   work(emit, signal, job)
     .then((report) => {
       job.report = report
@@ -54,8 +55,10 @@ function startJob(work: (emit: Emit, signal: AbortSignal, job: Job) => Promise<C
     })
     .catch((error: unknown) => {
       if (!(error instanceof UserError)) console.error('[evaluate]', error)
-      const known = error instanceof UserError ? error : new UserError('Something went wrong on this computer.', { hint: 'The details are in the terminal running Obverse.' })
-      emit({ type: 'error', message: known.message, ...(known.hint ? { hint: known.hint } : {}) })
+      const tooLong = signal.aborted && !job.controller.signal.aborted
+      const known = tooLong ? new UserError(TOO_LONG) : error instanceof UserError ? error : new UserError('Something went wrong on this computer.', { hint: 'The details are in the terminal running Obverse.' })
+      const saved = job.coinId && getCoin(job.coinId) ? { coinId: job.coinId } : {}
+      emit({ type: 'error', message: known.message, ...(known.hint ? { hint: known.hint } : {}), ...saved })
     })
     .finally(() => setTimeout(() => jobs.delete(job.id), KEEP_FINISHED).unref())
   return job
@@ -77,7 +80,7 @@ async function addWebPrices(coin: Coin, emit: Emit, signal: AbortSignal): Promis
 }
 
 /** Examines a new coin, or looks again at a saved one with what its owner has added. */
-export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput, earlier: Coin | null = null): Job {
+export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput, earlier: Coin | null = null, timeLimit?: number): Job {
   const running = earlier && runningJobFor(earlier.id)
   if (running?.secondLook) return running
   // Joining the search would drop what the owner just typed without a word.
@@ -119,8 +122,9 @@ export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput,
       try {
         ;({ coin, dropped } = await addWebPrices(coin, emit, signal))
       } catch (error) {
-        if (signal.aborted) throw error
-        failure = `${error instanceof UserError ? error.message : 'The web search failed.'} Prices from the web are missing.`
+        if (job.controller.signal.aborted) throw error
+        // Out of time is no reason to lose the identification.
+        failure = `${signal.aborted ? TOO_LONG : error instanceof UserError ? error.message : 'The web search failed.'} Prices from the web are missing.`
       }
     }
 
@@ -134,7 +138,7 @@ export function startEvaluation(photos: Record<Side, Buffer>, owner: OwnerInput,
     if (failure) report = { ...report, warnings: [...report.warnings, failure] }
     emit({ type: 'step', step: 'prices', state: 'done' })
     return report
-  }, earlier?.id ?? null, earlier !== null)
+  }, earlier?.id ?? null, earlier !== null, timeLimit)
 }
 
 /** Asked for by hand, to add web prices to a saved coin. */
