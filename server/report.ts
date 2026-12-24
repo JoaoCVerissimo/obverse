@@ -1,5 +1,5 @@
 /** Builds the page for one coin from what is saved plus what is live: catalogue, sales, metal. */
-import type { CatalogueEntry, Coin, CoinReport, Currency, Grade, GradePrice, PriceRecord, Valuation } from '../shared/types.ts'
+import type { CatalogueEntry, Coin, CoinReport, Currency, Grade, GradePrice, PriceRecord, Strike, Valuation } from '../shared/types.ts'
 import { UserError } from './errors.ts'
 import { convert, pricePerGram } from './metals.ts'
 import { catalogueEntry, cataloguePrices, NumistaSession, type NumistaSale } from './numista.ts'
@@ -21,7 +21,8 @@ export const effectiveGrade = (coin: Coin): Grade => coin.correction.grade ?? co
 async function saleRecord(sale: NumistaSale, issueId: number | null, currency: Currency): Promise<PriceRecord | null> {
   if (!sale.price) return null
   const amount = sale.price.converted_amount ?? (await convert(sale.price.amount, sale.price.currency, currency).catch(() => null))
-  if (amount === null) return null
+  // A price of 0 means the lot did not sell or the price is missing.
+  if (amount === null || amount <= 0) return null
   const premium = sale.price.premium_included === false ? 'before buyer’s premium' : null
   return {
     source: sale.auction_house.name,
@@ -34,14 +35,17 @@ async function saleRecord(sale: NumistaSale, issueId: number | null, currency: C
     original: { amount: sale.price.amount, currency: sale.price.currency },
     kind: 'auction',
     exactIssue: issueId !== null && sale.issue_id === issueId,
+    // The catalogue lists proofs as their own issue, so the issue already tells them apart.
+    strike: null,
     leftOut: null,
   }
 }
 
-async function webRecord(price: Coin['webPrices'][number], currency: Currency): Promise<PriceRecord | null> {
+async function webRecord(price: Coin['webPrices'][number], strike: Strike, currency: Currency): Promise<PriceRecord | null> {
   const amount = await convert(price.amount, price.currency, currency).catch(() => null)
   if (amount === null) return null
-  return { ...price, amount, original: { amount: price.amount, currency: price.currency }, gradeNote: null, leftOut: null }
+  // A proof and an ordinary coin of the same year are different coins to a buyer.
+  return { ...price, exactIssue: price.exactIssue && (price.strike ?? strike) === strike, amount, original: { amount: price.amount, currency: price.currency }, gradeNote: null, leftOut: null }
 }
 
 async function meltValue(coin: Coin, catalogue: CatalogueEntry | null, currency: Currency): Promise<Valuation['melt']> {
@@ -99,7 +103,7 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
   const knownIssue = catalogue?.issueId ?? null
   const [auctionRecords, webRecords, melt, face] = await Promise.all([
     Promise.all(sales.map((sale) => saleRecord(sale, knownIssue, currency))),
-    Promise.all(coin.webPrices.map((price) => webRecord(price, currency))),
+    Promise.all(coin.webPrices.map((price) => webRecord(price, coin.appraisal.identity.strike, currency))),
     meltValue(coin, catalogue, currency).catch(() => {
       warnings.push('The metal price is not available right now, so the value of the metal is missing.')
       return null
@@ -119,6 +123,7 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
       currency,
       months: settings.months,
       now: new Date(),
+      strike: identity.strike,
       grade: effectiveGrade(coin),
       lowest: corrected ?? condition.lowest,
       highest: corrected ?? condition.highest,

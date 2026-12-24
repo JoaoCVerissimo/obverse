@@ -15,6 +15,7 @@ const sale = (amount: number, extra: Partial<PriceRecord> = {}): PriceRecord => 
   original: { amount, currency: 'EUR' },
   kind: 'auction',
   exactIssue: true,
+  strike: null,
   leftOut: null,
   ...extra,
 })
@@ -23,6 +24,7 @@ const input = (extra: Partial<ValuationInput> = {}): ValuationInput => ({
   currency: 'EUR',
   months: 12,
   now,
+  strike: 'ordinary',
   grade: 'vf',
   lowest: 'f',
   highest: 'xf',
@@ -103,7 +105,7 @@ describe('estimateAt', () => {
 })
 
 describe('selectSales', () => {
-  const choose = (records: PriceRecord[], grade: Grade = 'vf') => selectSales(records, { grade, months: 12, now, issueKnown: true }).map((record) => record.leftOut)
+  const choose = (records: PriceRecord[], grade: Grade = 'vf') => selectSales(records, { grade, strike: 'ordinary', months: 12, now, issueKnown: true }).map((record) => record.leftOut)
 
   it('says why each sale was left out', () => {
     expect(
@@ -122,6 +124,13 @@ describe('selectSales', () => {
   it('prefers the same grade when there are three or more', () => {
     expect(choose([sale(10), sale(11), sale(12), sale(30, { grade: 'xf' })])).toEqual([null, null, null, 'One grade away'])
     expect(choose([sale(10), sale(11), sale(30, { grade: 'xf' })])).toEqual([null, null, null])
+  })
+  it('keeps proofs and ordinary coins apart', () => {
+    // Mixed together, the median would fall in between and the cheap sales would be dropped as outliers.
+    const records = [4, 4.5, 5].map((amount) => sale(amount, { strike: 'ordinary' })).concat([38, 40, 42].map((amount) => sale(amount, { strike: 'proof' })))
+    expect(valueCoin(input({ records })).headline).toEqual({ low: 4, mid: 4.5, high: 5 })
+    expect(valueCoin(input({ records, strike: 'proof' })).headline).toEqual({ low: 38, mid: 40, high: 42 })
+    expect(choose(records).slice(3)).toEqual(Array(3).fill('A proof, not an ordinary coin'))
   })
   it('drops prices far from the rest, only when there are enough to tell', () => {
     expect(choose([sale(10), sale(11), sale(12), sale(500)])).toEqual([null, null, null, 'Far from the other sales'])
@@ -225,10 +234,41 @@ describe('valueCoin', () => {
     expect(value).toMatchObject({ basis: 'older-sales', confidence: 'low', headline: { mid: 30 }, sales: { used: 0 } })
     expect(value.reasons.join(' ')).toContain('3 older sales that gave no grade')
   })
+  it('takes worse coins only as a minimum when there are asking prices', () => {
+    const offers = [sale(500, { kind: 'asking', grade: 'unc', date: null }), sale(520, { kind: 'asking', grade: 'unc', date: null })]
+    expect(valueCoin(input({ grade: 'unc', records: [sale(10, { grade: 'g' }), ...offers] }))).toMatchObject({ basis: 'web-prices', headline: { mid: 510 } })
+  })
+  it('does not let one cheap offer outweigh real sales', () => {
+    const offer = sale(5, { kind: 'asking', date: null })
+    expect(valueCoin(input({ records: [sale(100, { grade: null }), sale(110, { grade: null }), sale(120, { grade: null }), offer] })).headline).toMatchObject({ mid: 110, high: 154 })
+    expect(valueCoin(input({ records: [sale(100, { date: null }), sale(110, { date: null }), offer] })).headline!.mid).toBe(105)
+  })
+  it('keeps the whole range of ungraded sales between worse and better coins', () => {
+    expect(valueCoin(input({ records: [sale(100, { grade: null }), sale(30, { grade: 'unc' })] })).headline).toEqual({ low: 18, mid: 30, high: 30 })
+    expect(valueCoin(input({ records: [sale(10, { grade: null }), sale(50, { grade: 'g' })] })).headline).toEqual({ low: 50, mid: 50, high: 70 })
+  })
+  it('lets offers limit a price guide when the year is not known either', () => {
+    const records = [sale(90, { kind: 'guide', date: null, exactIssue: false }), sale(20, { kind: 'asking', grade: 'unc', date: null, exactIssue: false })]
+    expect(valueCoin(input({ records, issueKnown: false })).headline!.mid).toBe(20)
+  })
+  it('says what is missing when older sales lack a grade or a date', () => {
+    const records = [sale(30, { date: null }), sale(32, { grade: null, date: '2025-02-01' })]
+    expect(valueCoin(input({ records })).reasons.join(' ')).toContain('2 sales that gave no grade or no date')
+  })
   it('never presents one listed price as an exact value', () => {
     expect(valueCoin(input({ records: [sale(20, { kind: 'guide' })] })).headline).toEqual({ low: 15, mid: 20, high: 25 })
     // Nobody pays more than 20 for a coin that is on sale for 20.
     expect(valueCoin(input({ records: [sale(20, { kind: 'asking' })] })).headline).toEqual({ low: 15, mid: 20, high: 20 })
+  })
+  it('never prices a coin from the other version, even when the year is unknown', () => {
+    const proof = { strike: 'proof' as const, exactIssue: false }
+    for (const record of [sale(60, { ...proof, grade: 'unc' }), sale(40, { ...proof, kind: 'guide', grade: null, date: null }), sale(45, { ...proof, kind: 'asking', date: null })]) {
+      expect(valueCoin(input({ issueKnown: false, records: [record] }))).toMatchObject({ basis: 'none', headline: null })
+    }
+    expect(valueCoin(input({ issueKnown: false, strike: 'proof', grade: 'unc', records: [sale(3, { strike: 'ordinary', grade: 'f' })] })).headline).toBeNull()
+    // Nor does a cheap ordinary coin on offer hold down the price of a proof.
+    const offered = [sale(80, { kind: 'guide', strike: 'proof', date: null }), sale(4, { kind: 'asking', strike: 'ordinary', grade: 'unc', date: null })]
+    expect(valueCoin(input({ strike: 'proof', records: offered })).headline!.mid).toBe(80)
   })
   it('never values a coin below its metal', () => {
     const cheap = valueCoin(input({ records: [sale(4), sale(5), sale(6)], melt: melt(14) }))
