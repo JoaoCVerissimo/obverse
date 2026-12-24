@@ -27,10 +27,12 @@ The price uses the first of these that has enough data:
 | Sales in the last 12 months, in about the same grade | 3 or more sales |
 | The Numista estimate for that grade and year | a Numista key |
 | Sales up to 5 years old, or recent sales without a grade | |
-| Price guides, then asking prices | |
+| Older sales with no grade or no date, then price guides | |
+| Sales in clearly better or worse condition, unless coins as good as yours are for sale for less, or only worse coins sold and there are asking prices | |
+| Asking prices | |
 | The value of the metal today | a silver, gold, platinum or palladium coin |
 
-A coin is never valued below its metal. Without a Numista key, a second agent searches the web for sales. A price it reports counts only if both the page address and the amount appear in what it actually read. Anything else is dropped, and the report says how many were.
+A coin is never valued below its metal. When only the weaker sources are left, it is never valued above what better coins sold for, and a price guide never counts for more than what coins as good as yours are offered at. Without a Numista key, a second agent searches the web for sales. A price it reports counts only if both the page address and the amount appear in what it actually read. Anything else is dropped, and the report says how many were.
 
 If the grade, the year or the coin is wrong, click the right one in the report and the price follows.
 

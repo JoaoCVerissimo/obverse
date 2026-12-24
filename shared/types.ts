@@ -129,7 +129,7 @@ export interface Valuation {
   computedAt: string
   /** The answer. Null when no source had a usable price. */
   headline: { low: number; mid: number; high: number } | null
-  basis: 'recent-sales' | 'catalogue-estimate' | 'older-sales' | 'web-prices' | 'metal-only' | 'none'
+  basis: 'recent-sales' | 'catalogue-estimate' | 'older-sales' | 'other-grades' | 'web-prices' | 'metal-only' | 'none'
   confidence: Confidence
   /** Plain sentences on how the number was reached and what weakens it. */
   reasons: string[]

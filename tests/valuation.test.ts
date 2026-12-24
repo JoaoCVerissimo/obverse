@@ -141,6 +141,88 @@ describe('valueCoin', () => {
     const value = valueCoin(input({ records: [sale(30, { kind: 'asking' }), sale(50, { kind: 'asking' })] }))
     expect(value).toMatchObject({ basis: 'web-prices', confidence: 'low', headline: { mid: 40 }, sales: { used: 0, average: null } })
   })
+  it('uses sales of better coins before an asking price', () => {
+    const records = [sale(16, { grade: 'unc' }), sale(24, { grade: 'unc' }), sale(60, { kind: 'asking', grade: 'xf', date: null })]
+    const value = valueCoin(input({ grade: 'xf', records }))
+    expect(value).toMatchObject({ basis: 'other-grades', confidence: 'low', headline: { low: 10, mid: 15, high: 20 }, sales: { used: 0, average: null } })
+    expect(value.reasons.join(' ')).toContain('2 sales of coins in better condition')
+  })
+  it('believes a cheaper offer for the same grade over a guess from better coins', () => {
+    const offers = [sale(20, { kind: 'asking', date: null }), sale(22, { kind: 'asking', date: null })]
+    expect(valueCoin(input({ records: [sale(100, { grade: 'unc' }), ...offers] }))).toMatchObject({ basis: 'web-prices', headline: { low: 15.75, mid: 21, high: 21 } })
+    // A worse coin that brought more than this one is offered at does not push the price up either.
+    expect(valueCoin(input({ records: [sale(50, { grade: 'g' }), sale(30, { kind: 'asking', date: null })] })).headline).toEqual({ low: 22.5, mid: 30, high: 30 })
+  })
+  it('takes off more the further away the better coin is', () => {
+    const at = (grade: 'g' | 'vf') => valueCoin(input({ grade, records: [sale(1000, { grade: 'unc' })] })).headline!
+    expect(at('vf').mid).toBeCloseTo(562.5)
+    expect(at('g').mid).toBeCloseTo(237.3, 1)
+    expect(at('g').high).toBe(1000)
+  })
+  it('puts a coin between the nearest worse and better ones that sold', () => {
+    const records = [sale(10, { grade: 'vg' }), sale(40, { grade: 'au' }), sale(900, { grade: 'unc' })]
+    expect(valueCoin(input({ records })).headline).toEqual({ low: 10, mid: 20, high: 40 })
+    const contradictory = [sale(40, { grade: 'vg' }), sale(10, { grade: 'au' })]
+    expect(valueCoin(input({ records: contradictory })).headline).toEqual({ low: 10, mid: 20, high: 40 })
+  })
+  it('gives a coin at least what worse ones brought', () => {
+    expect(valueCoin(input({ grade: 'unc', records: [sale(10)] }))).toMatchObject({ basis: 'other-grades', headline: { low: 10, mid: 10, high: 15 } })
+  })
+  it('does not reach back further than five years, or to another year or mint', () => {
+    const records = [sale(20, { grade: 'unc', date: '2015-01-01' }), sale(20, { grade: 'unc', exactIssue: false })]
+    expect(valueCoin(input({ records }))).toMatchObject({ basis: 'none', headline: null })
+  })
+  it('keeps a price guide within what other grades sold for', () => {
+    const guide = sale(90, { kind: 'guide', date: null })
+    const value = valueCoin(input({ records: [guide, sale(20, { grade: 'unc' })] }))
+    expect(value).toMatchObject({ basis: 'web-prices', headline: { low: 15, mid: 20, high: 20 } })
+    expect(value.reasons.join(' ')).toContain('their price is the limit')
+    expect(valueCoin(input({ records: [guide, sale(120, { grade: 'g' })] })).headline!.mid).toBe(120)
+  })
+  it('does not trust a price guide over better coins that are for sale for less', () => {
+    // Real prices found for a silver 50 escudos of 1968.
+    const records = [sale(40, { kind: 'guide', grade: 'xf', date: null }), ...([['vf', 39], ['au', 22.01], ['unc', 23.88], ['unc', 43.95]] as const).map(([grade, amount]) => sale(amount, { kind: 'asking', grade, date: null }))]
+    const value = valueCoin(input({ grade: 'xf', records, melt: melt(14.94) }))
+    expect(value).toMatchObject({ basis: 'web-prices', headline: { mid: 23.88, high: 23.88 } })
+    expect(value.reasons.join(' ')).toContain('at least as good are for sale for less')
+  })
+  it('uses a sale with no date before a price guide, and says it may be old', () => {
+    const value = valueCoin(input({ records: [sale(30, { date: null, grade: null }), sale(90, { kind: 'guide', date: null })] }))
+    expect(value).toMatchObject({ basis: 'older-sales', confidence: 'low', headline: { low: 22.5, mid: 30, high: 37.5 }, sales: { used: 0 } })
+    expect(value.reasons.join(' ')).toContain('1 sale with no date')
+  })
+  it('counts an older sale without a grade as much as one without a date', () => {
+    const records = [sale(30, { grade: null, date: '2025-02-15' }), sale(32, { grade: null, date: '2025' }), sale(28, { grade: null, date: '2024-06' }), sale(900, { grade: null, date: '2015' }), sale(90, { kind: 'asking', grade: null, date: null })]
+    const value = valueCoin(input({ records }))
+    expect(value).toMatchObject({ basis: 'older-sales', confidence: 'low', headline: { mid: 30 }, sales: { used: 0 } })
+    expect(value.reasons.join(' ')).toContain('3 older sales that gave no grade')
+  })
+  it('takes worse coins only as a minimum when there are asking prices', () => {
+    const offers = [sale(500, { kind: 'asking', grade: 'unc', date: null }), sale(520, { kind: 'asking', grade: 'unc', date: null })]
+    expect(valueCoin(input({ grade: 'unc', records: [sale(10, { grade: 'g' }), ...offers] }))).toMatchObject({ basis: 'web-prices', headline: { mid: 510 } })
+  })
+  it('does not let one cheap offer outweigh real sales', () => {
+    const offer = sale(5, { kind: 'asking', date: null })
+    expect(valueCoin(input({ records: [sale(100, { grade: null }), sale(110, { grade: null }), sale(120, { grade: null }), offer] })).headline).toMatchObject({ mid: 110, high: 154 })
+    expect(valueCoin(input({ records: [sale(100, { date: null }), sale(110, { date: null }), offer] })).headline!.mid).toBe(105)
+  })
+  it('keeps the whole range of ungraded sales between worse and better coins', () => {
+    expect(valueCoin(input({ records: [sale(100, { grade: null }), sale(30, { grade: 'unc' })] })).headline).toEqual({ low: 18, mid: 30, high: 30 })
+    expect(valueCoin(input({ records: [sale(10, { grade: null }), sale(50, { grade: 'g' })] })).headline).toEqual({ low: 50, mid: 50, high: 70 })
+  })
+  it('lets offers limit a price guide when the year is not known either', () => {
+    const records = [sale(90, { kind: 'guide', date: null, exactIssue: false }), sale(20, { kind: 'asking', grade: 'unc', date: null, exactIssue: false })]
+    expect(valueCoin(input({ records, issueKnown: false })).headline!.mid).toBe(20)
+  })
+  it('says what is missing when older sales lack a grade or a date', () => {
+    const records = [sale(30, { date: null }), sale(32, { grade: null, date: '2025-02-01' })]
+    expect(valueCoin(input({ records })).reasons.join(' ')).toContain('2 sales that gave no grade or no date')
+  })
+  it('never presents one listed price as an exact value', () => {
+    expect(valueCoin(input({ records: [sale(20, { kind: 'guide' })] })).headline).toEqual({ low: 15, mid: 20, high: 25 })
+    // Nobody pays more than 20 for a coin that is on sale for 20.
+    expect(valueCoin(input({ records: [sale(20, { kind: 'asking' })] })).headline).toEqual({ low: 15, mid: 20, high: 20 })
+  })
   it('never values a coin below its metal', () => {
     const cheap = valueCoin(input({ records: [sale(4), sale(5), sale(6)], melt: melt(14) }))
     expect(cheap.headline).toEqual({ low: 14, mid: 14, high: 14 })
