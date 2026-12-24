@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Obverse</string>
+
+    <string name="welcome_title">Connect to your computer</string>
+    <string name="welcome_text">Obverse examines your coins on your computer. This phone takes the photos and shows the result.\n\n1. Start Obverse on your computer, on the same Wi-Fi as this phone.\n2. Open Settings, choose Connect a phone and tick Keep my phone connected.\n3. Scan the code it shows.</string>
+    <string name="scan">Scan the code</string>
+
+    <string name="connecting_title">Connecting to your computer…</string>
+
+    <string name="unreachable_title">Your computer does not answer</string>
+    <string name="unreachable_text">Check that your computer is on, that Obverse is running, and that this phone is on the same Wi-Fi.\n\nIf all of that is right, open Settings in Obverse on your computer. It tells you if you need to scan a new code.</string>
+    <string name="try_again">Try again</string>
+
+    <string name="forgotten_title">This phone is not connected any more</string>
+    <string name="forgotten_text">The connection was turned off on your computer. Open Settings in Obverse there, choose Connect a phone, and scan the new code.</string>
+
+    <string name="scan_hint">Point the camera at the code in Settings on your computer.</string>
+    <string name="scan_other">That code is not from Obverse.</string>
+    <string-array name="photo_from">
+        <item>Take a photo</item>
+        <item>Choose a photo</item>
+    </string-array>
+    <string name="camera_refused">Obverse may not use the camera. Allow it in this phone’s settings, under Apps, Obverse, Permissions.</string>
+    <string name="nothing_opens">This phone has no app that can open that.</string>
+</resources>

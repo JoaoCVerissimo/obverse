@@ -5,7 +5,7 @@ import { extname, join, normalize, sep } from 'node:path'
 import { getRequestListener } from '@hono/node-server'
 import { createApp, type Via } from './app.ts'
 import { ROOT } from './paths.ts'
-import { isPhoneToken, PHONE_COOKIE, startPhone, stopPhone } from './phone.ts'
+import { closePhone, isPhoneToken, PHONE_COOKIE, resumePhone, startPhone } from './phone.ts'
 
 const PORT = Number(process.env.PORT ?? 4747)
 const PHONE_PORT = PORT + 1
@@ -78,10 +78,11 @@ server.once('error', (error: NodeJS.ErrnoException) => {
 })
 // Loopback only. A phone gets in through its own listener, and only after pairing.
 server.listen(PORT, '127.0.0.1', () => console.log(`\n  Obverse is running at http://localhost:${PORT}\n`))
+void resumePhone(handler('phone'), PHONE_PORT)
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
-    stopPhone()
+    closePhone()
     server.close()
     server.closeAllConnections()
     process.exit(0)

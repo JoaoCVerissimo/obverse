@@ -10,6 +10,8 @@ const SettingsSchema = z.object({
   numistaKey: z.string().nullable().default(null),
   currency: z.enum(CURRENCIES).default('EUR'),
   months: z.number().int().min(1).max(60).default(12),
+  /** A phone that stays connected, see phone.ts. The address is where the phone looks for this computer. */
+  keptPhone: z.object({ token: z.string(), address: z.string() }).nullable().default(null),
   /** Calls to Numista, to warn before the free plan's monthly limit. */
   numistaCalls: z.object({ month: z.string(), count: z.number().int() }).default({ month: '', count: 0 }),
 })

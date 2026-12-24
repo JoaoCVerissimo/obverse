@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { CURRENCIES, type PublicSettings } from '../../shared/types.ts'
-import { api, type PhoneAccess } from '../api.ts'
+import { CURRENCIES, type PhoneAccess, type PublicSettings } from '../../shared/types.ts'
+import { api } from '../api.ts'
 import { ErrorNotice } from '../components/Notice.tsx'
 
 type Patch = Parameters<typeof api.updateSettings>[0]
@@ -208,16 +208,39 @@ function Phone() {
   return (
     <Section title="Take photos with your phone" note="Opens Obverse on a phone in the same Wi-Fi network, so photos go straight from its camera to this computer.">
       {access ? (
-        <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-          <img src={`data:image/svg+xml;utf8,${encodeURIComponent(access.qr)}`} alt="Code to scan with your phone" className="size-44 rounded-lg bg-white" />
-          <div className="text-[15px]">
-            <p>Scan this with your phone’s camera. Anyone who scans it can use Obverse and see your collection, so show it only to yourself.</p>
-            <p className="mt-2 text-muted">It turns off by itself after 2 hours.</p>
-            <button type="button" disabled={busy} onClick={() => run(api.stopPhone)} className="button-plain mt-4">
+        <>
+          <div className="flex flex-col items-start gap-5 text-[15px] sm:flex-row sm:items-center">
+            {access.qr ? (
+              <>
+                <img src={`data:image/svg+xml;utf8,${encodeURIComponent(access.qr)}`} alt="Code to scan with your phone" className="size-44 rounded-lg bg-white" />
+                <p>Scan this with your phone’s camera, or in the Obverse app for Android. Anyone who scans it can use Obverse and see your collection, so show it only to yourself.</p>
+              </>
+            ) : (
+              <p>
+                Your phone cannot connect, because this computer is not at the address your phone knows. Back on the same network it connects by itself. If it already is, the address has changed, so make a new code and scan it.
+              </p>
+            )}
+          </div>
+          <label className="mt-5 flex items-start gap-3">
+            <input type="checkbox" checked={access.kept} disabled={busy || !access.url} onChange={(event) => run(() => api.keepPhone(event.target.checked))} className="mt-1 size-4 accent-(--copper)" />
+            <span>
+              Keep my phone connected
+              <span className="block text-sm text-muted">
+                {access.kept ? 'Stays on, also after a restart, until you turn it off here. Turning it off disconnects every phone.' : 'Choose this for the Obverse app. Otherwise it turns off by itself after 2 hours.'}
+              </span>
+            </span>
+          </label>
+          <div className="mt-4 flex gap-2">
+            {!access.url && (
+              <button type="button" disabled={busy} onClick={() => run(api.startPhone)} className="button-main">
+                Make a new code
+              </button>
+            )}
+            <button type="button" disabled={busy} onClick={() => run(api.stopPhone)} className="button-plain">
               Turn off
             </button>
           </div>
-        </div>
+        </>
       ) : (
         <button type="button" disabled={busy} onClick={() => run(api.startPhone)} className="button-main">
           Connect a phone

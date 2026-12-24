@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The colours of src/styles.css. -->
+<resources>
+    <color name="page">#EEF0EC</color>
+    <color name="ink">#16211C</color>
+    <color name="muted">#56635C</color>
+    <color name="felt">#1E4638</color>
+    <color name="copper">#A8481F</color>
+    <color name="on_copper">#FFFFFF</color>
+</resources>

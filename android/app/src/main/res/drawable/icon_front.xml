@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The copper ring of public/favicon.svg, inside the part of the icon every phone shows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M54,31a23,23 0 1,0 0,46a23,23 0 1,0 0,-46"
+        android:strokeWidth="6.5"
+        android:strokeColor="#E08A5B" />
+</vector>
