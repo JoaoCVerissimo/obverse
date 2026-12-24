@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { Coin, WebPrice } from '../shared/types.ts'
 import { buildReport } from '../server/report.ts'
 import { getSettings } from '../server/settings.ts'
@@ -40,4 +40,13 @@ it('does not hold a missing date against a type that never had one', async () =>
   const unread = (await buildReport(coin({ ...medieval, undated: false }, { webPrices }), settings)).valuation
   expect(unread.confidence).toBe('low')
   expect(unread.reasons.join(' ')).toContain('exact year and mint were not matched')
+})
+
+it('says so when prices cannot be converted', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })))
+  const price = (amount: number, currency: string) => ({ source: 's', title: 't', url: 'https://example.com', date: new Date().toISOString().slice(0, 10), grade: 'vf', amount, currency, kind: 'sold', exactIssue: true, strike: null }) as WebPrice
+  const report = await buildReport(coin({}, { webPrices: [price(20, 'EUR'), price(25, 'USD'), price(30, 'GBP')] }), settings)
+  vi.unstubAllGlobals()
+  expect(report.valuation.headline).toMatchObject({ mid: 20 })
+  expect(report.warnings).toEqual(['2 prices in other currencies are left out, because no exchange rate was found.'])
 })

@@ -254,7 +254,8 @@ export type ProgressEvent =
   | { type: 'step'; step: 'photos' | 'identify' | 'prices' | 'value'; state: 'start' | 'done' | 'skipped'; note?: string }
   | { type: 'action'; text: string }
   | { type: 'done'; coinId: string }
-  | { type: 'error'; message: string; hint?: string }
+  /** With the coin's id when it is saved in spite of the error. */
+  | { type: 'error'; message: string; hint?: string; coinId?: string }
 
 // ---------------------------------------------------------------- phone
 

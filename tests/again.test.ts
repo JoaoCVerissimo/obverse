@@ -71,6 +71,22 @@ it('changes nothing when the second look is stopped during the price search', as
   expect(getCoin('coin')).toMatchObject(saved)
 })
 
+it('keeps the second look when its price search runs out of time, and says so', async () => {
+  appraise.mockResolvedValue({ output: appraisal('Silver'), run })
+  researchPrices.mockImplementation(({ signal }: { signal: AbortSignal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('stopped')))))
+  const job = startEvaluation(photos, owner, saved, 50)
+  expect(await finished(job)).toMatchObject({ type: 'done' })
+  expect(getCoin('coin')).toMatchObject({ appraisal: { identity: { title: 'Silver' } } })
+  expect(job.report!.warnings.join(' ')).toContain('longer than 8 minutes')
+})
+
+it('leads back to the coin after an error, if there is one', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  appraise.mockImplementation(({ signal }: { signal: AbortSignal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('stopped')))))
+  expect(await finished(startEvaluation(photos, owner, saved, 50))).toMatchObject({ type: 'error', message: expect.stringContaining('longer than 8 minutes'), coinId: 'coin' })
+  expect(await finished(startEvaluation(photos, owner, null, 50))).not.toHaveProperty('coinId')
+})
+
 it('keeps the second look when only its price search fails', async () => {
   appraise.mockResolvedValue({ output: appraisal('Silver'), run })
   researchPrices.mockRejectedValue(new Error('no answer'))

@@ -41,14 +41,15 @@ export function ExaminePage({ jobId, onReport }: { jobId: string; onReport: (rep
   const identified = events.find((event) => event.type === 'step' && event.step === 'identify' && event.state === 'done')
   const current = events.findLast((event) => event.type === 'step' && event.state === 'start')
   const actions = events.filter((event) => event.type === 'action')
+  const saved = events.find((event) => event.type === 'error')?.coinId
 
   return (
     <div className="mx-auto max-w-xl py-8">
       {error !== null ? (
         <>
           <ErrorNotice error={error} />
-          <Link href="/" className="button-main mt-5">
-            Try again
+          <Link href={saved ? `/coins/${saved}` : '/'} className="button-main mt-5">
+            {saved ? 'Open the coin' : 'Try again'}
           </Link>
         </>
       ) : (

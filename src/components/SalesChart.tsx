@@ -51,7 +51,7 @@ export function SalesChart({ records, median, currency }: { records: PriceRecord
 
   return (
     <div>
-      <ul className="mb-2 flex gap-5 text-sm text-muted">
+      <ul className="mb-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
         {records.some((record) => !record.leftOut) && (
           <li className="flex items-center gap-2">
             <span className="size-2.5 rounded-full bg-copper" /> In the average
@@ -60,6 +60,12 @@ export function SalesChart({ records, median, currency }: { records: PriceRecord
         {records.some((record) => record.leftOut) && (
           <li className="flex items-center gap-2">
             <span className="size-2.5 rounded-full border-2 border-quiet-mark" /> Left out of the average
+          </li>
+        )}
+        {/* Not beside the line, where recent sales would cover it. */}
+        {median !== null && (
+          <li className="flex items-center gap-2">
+            <span className="w-5 border-t-2 border-dashed border-muted" /> Median {money(median, currency)}
           </li>
         )}
       </ul>
@@ -79,14 +85,7 @@ export function SalesChart({ records, median, currency }: { records: PriceRecord
                 {new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)}
               </text>
             ))}
-            {median !== null && (
-              <g>
-                <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(median)} y2={y(median)} stroke="var(--muted)" strokeWidth="1.5" strokeDasharray="6 4" />
-                <text x={width - MARGIN.right} y={y(median) - 6} textAnchor="end" fontSize="12" fontWeight="600" fill="var(--ink)" stroke="var(--surface)" strokeWidth="4" paintOrder="stroke">
-                  Median {money(median, currency)}
-                </text>
-              </g>
-            )}
+            {median !== null && <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(median)} y2={y(median)} stroke="var(--muted)" strokeWidth="1.5" strokeDasharray="6 4" />}
             {points.map(({ record, index, cx, cy }) => (
               <circle
                 key={index}
