@@ -97,14 +97,14 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
   }
 
   const knownIssue = catalogue?.issueId ?? null
-  const [auctionRecords, webRecords, face, melt] = await Promise.all([
+  const [auctionRecords, webRecords, melt, face] = await Promise.all([
     Promise.all(sales.map((sale) => saleRecord(sale, knownIssue, currency))),
     Promise.all(coin.webPrices.map((price) => webRecord(price, currency))),
-    faceValue(coin, catalogue, currency),
     meltValue(coin, catalogue, currency).catch(() => {
       warnings.push('The metal price is not available right now, so the value of the metal is missing.')
       return null
     }),
+    faceValue(coin, catalogue, currency),
   ])
   warnings.push(...measurementWarnings(coin, catalogue))
 

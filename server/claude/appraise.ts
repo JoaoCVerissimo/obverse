@@ -18,7 +18,8 @@ ${
     ? `Then find the coin in the Numista catalogue with the search tool, and open the most likely type to check the date range, metal, size and lettering against the photos. Search in English with denomination and country, for example "5 francs Semeuse France". If nothing fits, try other words, the ruler's name or the year. Choose the issue whose year, mint letter and variety match the coin. Report catalogue ids only when a tool returned them. If no entry truly fits, leave the ids null.`
     : `No catalogue is connected, so leave every Numista id null. Use web search when you are not certain of the type, metal, weight or mintage. One or two searches are normally enough, and none are needed for a coin you know well.`
 }
-If the date or mint mark cannot be read, say so with null. Never fill in a likely one. Many older types never had a date: then leave the year null and mark the coin as undated.
+Many older types never had a date: then leave the year null and mark the coin as undated.
+If the date or mint mark cannot be read, say so with null. Never fill in a likely one.
 
 # Specifications
 ${hasCatalogue ? 'Take them from the catalogue entry you chose.' : 'Give the official figures for this type.'} They describe the coin as issued. Leave unknown values null. If the owner measured the coin, compare: a clear difference from the official weight or diameter points to another type, heavy wear or a copy.
