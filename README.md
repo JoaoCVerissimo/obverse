@@ -58,7 +58,7 @@ Numista's terms allow an app to keep catalogue numbers, but not to store or cach
 ```sh
 pnpm dev                     # reloads as you edit
 pnpm typecheck && pnpm test
-pnpm eval:photos             # downloads five test coins from Wikimedia Commons
+pnpm eval:photos             # downloads seven test coins from Wikimedia Commons
 pnpm eval                    # runs the agent on them; uses your plan or key
 ```
 
