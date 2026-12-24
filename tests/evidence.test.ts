@@ -46,6 +46,13 @@ describe('traced, page by page', () => {
   it('accepts a trailing slash and punctuation after the address', () => {
     expect(traced({ url: 'https://www.example.com/shop', amount: 4.9 }, pages)).toBe(true)
   })
+  it('knows an address written in another way', () => {
+    const page = ['https://moedas.example.pt/rep%C3%BAblica/1-escudo?a=1&amp;b=2 vendida por 140 €']
+    expect(traced({ url: 'https://moedas.example.pt/república/1-escudo?a=1&b=2', amount: 140 }, page)).toBe(true)
+    expect(traced({ url: 'https://moedas.example.pt/rep', amount: 140 }, page)).toBe(false)
+    expect(traced({ url: 'https://example.pt/república/1-escudo?a=1&b=2', amount: 140 }, page)).toBe(false)
+    expect(traced({ url: 'https://example.com/100%', amount: 140 }, ['https://example.com/100% 140 €'])).toBe(true)
+  })
   it('tells apart coins that differ only in the query', () => {
     const shop = ['https://example.com/item.php?id=340143 1 escudo, 140 €']
     expect(traced({ url: 'https://example.com/item.php?id=340143', amount: 140 }, shop)).toBe(true)

@@ -56,17 +56,29 @@ function readings(printed: string): number[] {
   ].filter(Number.isFinite)
 }
 
+/** "rep%C3%BAblica" and "república", or "&amp;" and "&", are the same address. */
+const plain = (text: string) =>
+  text.replaceAll('&amp;', '&').replace(/(?:%[0-9a-f]{2})+/gi, (code) => {
+    try {
+      return decodeURIComponent(code)
+    } catch {
+      return code
+    }
+  })
+
 /**
  * True when the text holds this very address, not a longer one that starts the same: /lot/7 is not /lot/77.
  * A query in the cited link must match too, because many shops name the coin only there (item.php?id=7).
  */
-function mentions(text: string, url: string): boolean {
-  const address = url
+function mentions(page: string, url: string): boolean {
+  const text = plain(page)
+  const address = plain(url)
     .replace(/^https?:\/\/(www\.)?/, '')
     .replace(/#.*$/, '')
     .replace(/\/$/, '')
   for (let at = text.indexOf(address); at !== -1; at = text.indexOf(address, at + 1)) {
-    if (!/^(\/?[\w%-]|\.\w)/.test(text.slice(at + address.length))) return true
+    const startsHere = /(^|[^\w.-]|\bwww\.)$/.test(text.slice(Math.max(0, at - 5), at))
+    if (startsHere && !/^(\/?[\p{L}\p{N}_%-]|\.\w)/u.test(text.slice(at + address.length, at + address.length + 4))) return true
   }
   return false
 }
