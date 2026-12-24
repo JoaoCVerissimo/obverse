@@ -5,8 +5,11 @@
  *   1. three or more recent sales of this coin near this grade
  *   2. the catalogue's estimate for the grade
  *   3. whatever sales exist, reaching back five years, marked low confidence
- *   4. guide prices, then asking prices, marked low confidence
- *   5. the metal itself
+ *   4. sales with no date, or older ones with no grade, then guide prices
+ *   5. sales in clearly better or worse condition, unless coins as good as this one are for sale for less
+ *   6. asking prices
+ *      (4 to 6 never exceed what better coins sold for or are offered at)
+ *   7. the metal itself
  * A precious-metal coin is never valued below its metal.
  */
 import { GRADES, type Confidence, type Currency, type Grade, type GradePrice, type PriceRecord, type Strike, type Valuation } from '../shared/types.ts'
@@ -64,6 +67,8 @@ export function monthsBefore(now: Date, months: number): string {
 }
 
 const NO_GRADE = 'No grade given'
+const NO_DATE = 'No date'
+const OLDER = 'Older than'
 
 /** Marks each record as used, or says why it was left out. */
 export function selectSales(records: PriceRecord[], options: { grade: Grade; strike: Strike; months: number; now: Date; issueKnown: boolean }): PriceRecord[] {
@@ -75,9 +80,9 @@ export function selectSales(records: PriceRecord[], options: { grade: Grade; str
     if (record.kind === 'guide') return 'Price guide, not a sale'
     if (record.strike && record.strike !== options.strike) return record.strike === 'proof' ? 'A proof, not an ordinary coin' : 'An ordinary coin, not a proof'
     if (options.issueKnown && !record.exactIssue) return 'Another year or mint'
-    if (!record.date) return 'No date'
+    if (!record.date) return NO_DATE
     // Dates are compared as text, so "2025" counts as its first day. That errs towards leaving a sale out.
-    if (record.date < since) return `Older than ${options.months} months`
+    if (record.date < since) return `${OLDER} ${options.months} months`
     if (!record.grade) return NO_GRADE
     if (Math.abs(rank(record.grade) - rank(options.grade)) > 1) return 'Very different condition'
     return null
@@ -114,6 +119,38 @@ export interface ValuationInput {
   droppedUntraced: number
 }
 
+/**
+ * What this coin sold for in the nearest clearly better and clearly worse condition.
+ * These sales cannot enter an average, but a coin should not cost more than a better one, or less than a worse one.
+ */
+function otherGrades(input: ValuationInput): { better: number | null; worse: number | null; count: number; between: number | null; gradesToBetter: number } {
+  const since = monthsBefore(input.now, OLDEST_USEFUL)
+  const sold = input.records.filter((record) => record.kind !== 'asking' && record.kind !== 'guide' && record.grade && Math.abs(rank(record.grade) - rank(input.grade)) > 1 && (record.exactIssue || !input.issueKnown) && (record.date ?? '') >= since)
+  const byGrade = GRADES.flatMap((grade): GradePrice[] => {
+    const amounts = sold.filter((record) => record.grade === grade).map((record) => record.amount)
+    return amounts.length > 0 ? [{ grade, price: median(amounts) }] : []
+  })
+  const worse = byGrade.findLast((entry) => rank(entry.grade) < rank(input.grade))?.price ?? null
+  const above = byGrade.find((entry) => rank(entry.grade) > rank(input.grade))
+  const better = above?.price ?? null
+  const gradesToBetter = above ? rank(above.grade) - rank(input.grade) : 0
+  if (worse === null || better === null) return { worse, better, count: sold.length, between: null, gradesToBetter }
+  // With few sales the worse coin can happen to have brought more. The two still mark the range.
+  return { worse: Math.min(worse, better), better: Math.max(worse, better), count: sold.length, between: estimateAt(byGrade, input.grade)!.price, gradesToBetter }
+}
+
+/** What those sales suggest for this coin. */
+function guessFrom({ better, worse, count, between, gradesToBetter }: ReturnType<typeof otherGrades>): { low: number; mid: number; high: number; reason: string } | null {
+  if (between !== null) return { low: worse!, mid: between, high: better!, reason: `The price lies between what worse and better coins sold for (${many(count, 'sale')}).` }
+  if (better !== null) {
+    // Each grade down takes off about a quarter. The further away the better coin is, the wider the range.
+    const mid = better * 0.75 ** (gradesToBetter - 1)
+    return { low: (mid * 2) / 3, mid, high: better, reason: `Based on ${many(count, 'sale')} of coins in better condition. This one should bring less, but how much less is a guess.` }
+  }
+  if (worse !== null) return { low: worse, mid: worse, high: worse * 1.5, reason: `Based on ${many(count, 'sale')} of coins in worse condition. This one should bring at least that.` }
+  return null
+}
+
 const CONFIDENCE: Confidence[] = ['low', 'medium', 'high']
 const weakest = (...levels: Confidence[]) => CONFIDENCE[Math.min(...levels.map((level) => CONFIDENCE.indexOf(level)))]!
 
@@ -134,6 +171,36 @@ export function valueCoin(input: ValuationInput): Valuation {
 
   // Real and recent, but in unknown condition: too vague for the average, too useful to ignore when little else is known.
   const ungraded = ascending(records.filter((record) => record.leftOut === NO_GRADE).map((record) => record.amount))
+  const others = otherGrades(input)
+
+  // Everything below is weak evidence, so it is held against what else is known about the coin.
+  const near = records.filter((record) => (record.exactIssue || !input.issueKnown) && (!record.grade || Math.abs(rank(record.grade) - rank(input.grade)) <= 1))
+  const amountsOf = (list: PriceRecord[]) => ascending(list.map((record) => record.amount))
+  const oldest = monthsBefore(input.now, OLDEST_USEFUL)
+  const undated = near.filter((record) => record.leftOut === NO_DATE)
+  // Knowing the date of a sale cannot make it worth less than one without, so the older ones that gave no grade count here too.
+  const vague = [...undated, ...near.filter((record) => record.leftOut?.startsWith(OLDER) && !record.grade && record.date! >= oldest)]
+  const guides = amountsOf(near.filter((record) => record.kind === 'guide'))
+  const asked = amountsOf(near.filter((record) => record.kind === 'asking'))
+  // Nobody pays more than the price at which an equal or better coin is for sale.
+  const onOffer = amountsOf(records.filter((record) => record.kind === 'asking' && record.exactIssue && record.grade && rank(record.grade) >= rank(input.grade)))
+  const better = others.better ?? Infinity
+  const offer = onOffer.length > 0 ? median(onOffer) : Infinity
+  const ceiling = Math.min(better, offer)
+  // A worse coin that sold for more than this one is offered at contradicts the offer, so it sets no minimum.
+  const minimum = others.worse !== null && others.worse <= ceiling ? others.worse : 0
+  const within = (amount: number) => Math.min(Math.max(amount, minimum), ceiling)
+  /** One price is not an exact value, so the range is never narrower than a quarter either way. */
+  const around = (amounts: number[]) => {
+    const mid = within(median(amounts))
+    return { low: within(Math.min(amounts[0]!, mid * 0.75)), mid, high: within(Math.max(amounts.at(-1)!, mid * 1.25)) }
+  }
+  const explainLimit = (before: number, after: number) => {
+    if (after < before) reasons.push(ceiling === better ? 'Coins in better condition sold for less than that, so their price is the limit.' : 'Coins at least as good are for sale for less than that, so their price is the limit.')
+    if (after > before) reasons.push('Coins in worse condition sold for more than that, so their price is the minimum.')
+  }
+  const guess = guessFrom(others)
+  const offered = asked.length > 0 ? asked : guess ? onOffer : []
   const recently = used.length === 0 ? `No sales in about this grade in the last ${many(input.months, 'month')}` : `Only ${many(used.length, 'sale')} in about this grade in the last ${many(input.months, 'month')}`
 
   if (used.length >= ENOUGH_SALES) {
@@ -159,24 +226,31 @@ export function valueCoin(input: ValuationInput): Valuation {
     reasons.push(older ? `${recently}, so sales back to ${oldest} were used (${reaching.length} in all).` : `${recently}, so the range is wide.`)
     if (alsoSold.length > 0) reasons.push(`The range also covers ${many(alsoSold.length, 'recent sale')} that gave no grade.`)
   } else if (ungraded.length > 0) {
-    // Such a coin may have been in better condition than this one, so sales of better coins set a ceiling.
-    const since = monthsBefore(input.now, OLDEST_USEFUL)
-    const better = input.records.filter((record) => record.kind !== 'asking' && record.kind !== 'guide' && record.grade && rank(record.grade) > rank(input.grade) && (record.exactIssue || !input.issueKnown) && (record.date ?? '') >= since)
-    const ceiling = better.length > 0 ? median(better.map((record) => record.amount)) : Infinity
+    // Such a coin may have been in better condition than this one, so better coins set a ceiling.
     const mid = Math.min(median(ungraded), ceiling)
     basis = 'recent-sales'
     headline = { low: Math.min(ungraded[0]!, mid * 0.6), mid, high: Math.max(ungraded.at(-1)!, mid * 1.4) }
     reasons.push(`${recently}. Based on ${many(ungraded.length, 'recent sale')} that gave no grade, so the range is wide.`)
-    if (mid === ceiling) reasons.push('Coins in better condition sold for less than that, so their price is the limit.')
-  } else {
-    const guesses = records.filter((record) => (record.kind === 'guide' || record.kind === 'asking') && (record.exactIssue || !input.issueKnown) && (!record.grade || Math.abs(rank(record.grade) - rank(input.grade)) <= 1))
-    const guides = guesses.filter((record) => record.kind === 'guide')
-    const chosen = ascending((guides.length > 0 ? guides : guesses).map((record) => record.amount))
-    if (chosen.length > 0) {
-      basis = 'web-prices'
-      headline = { low: chosen[0]!, mid: median(chosen), high: chosen.at(-1)! }
-      reasons.push(guides.length > 0 ? `No recent sales. Based on ${many(guides.length, 'price guide entry', 'price guide entries')}.` : `No recent sales. Based on ${many(chosen.length, 'asking price')}, and coins often sell for less than asked.`)
-    }
+    explainLimit(median(ungraded), mid)
+  } else if (vague.length > 0) {
+    basis = 'older-sales'
+    headline = around(amountsOf(vague))
+    reasons.push(vague.length === undated.length ? `${recently}. Based on ${many(vague.length, 'sale')} with no date, which may be old.` : `${recently}. Based on ${many(vague.length, 'older sale')} that gave no grade.`)
+    explainLimit(median(amountsOf(vague)), headline.mid)
+  } else if (guides.length > 0) {
+    basis = 'web-prices'
+    headline = around(guides)
+    reasons.push(`No recent sales. Based on ${many(guides.length, 'price guide entry', 'price guide entries')}.`)
+    explainLimit(median(guides), headline.mid)
+  } else if (guess && guess.mid <= offer) {
+    basis = 'other-grades'
+    headline = { low: guess.low, mid: guess.mid, high: Math.min(guess.high, offer) }
+    reasons.push(`No sales in about this grade in the last ${OLDEST_USEFUL / 12} years.`, guess.reason)
+  } else if (offered.length > 0) {
+    basis = 'web-prices'
+    headline = around(offered)
+    reasons.push(`No recent sales. Based on ${many(offered.length, 'asking price')}, and coins often sell for less than asked.`)
+    explainLimit(median(offered), headline.mid)
   }
 
   if (input.melt) {
