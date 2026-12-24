@@ -45,12 +45,17 @@ The price uses the first of these that has enough data:
 | Sales in the last 12 months, in about the same grade | 3 or more sales |
 | The Numista estimate for that grade and year | a Numista key |
 | Sales up to 5 years old, or recent sales without a grade | |
-| Price guides, then asking prices | |
+| Older sales with no grade or no date, then price guides | |
+| Sales in clearly better or worse condition, unless coins as good as yours are for sale for less, or only worse coins sold and there are asking prices | |
+| Asking prices | |
 | The value of the metal today | a silver, gold, platinum or palladium coin |
+| The face value | a euro coin |
 
-A coin is never valued below its metal. Without a Numista key, a second agent searches the web for sales. A price it reports counts only if both the page address and the amount appear in what it actually read. Anything else is dropped, and the report says how many were.
+A coin is never valued below its metal, and a euro coin never below its face value. When only the weaker sources are left, it is never valued above what better coins sold for, and a price guide never counts for more than what coins as good as yours are offered at. Without a Numista key, a second agent searches the web for sales. A price it reports counts only if both the page address and the amount appear in what it actually read. Anything else is dropped, and the report says how many were.
 
-If the grade, the year or the coin is wrong, click the right one in the report and the price follows.
+If the grade is wrong, click the right one in the report and the price follows. With a Numista key you can choose another year or coin the same way. Without one, choose **Examine again** and say what you know, such as the weight or the right year.
+
+Many commemoratives exist twice with the same design: an ordinary coin in base metal and a proof in silver or gold. The report says which one it sees, and prices of one are never used for the other.
 
 ## Keys
 
@@ -76,7 +81,7 @@ Numista's terms allow an app to keep catalogue numbers, but not to store or cach
 ```sh
 pnpm dev                     # reloads as you edit
 pnpm typecheck && pnpm test
-pnpm eval:photos             # downloads five test coins from Wikimedia Commons
+pnpm eval:photos             # downloads seven test coins from Wikimedia Commons
 pnpm eval                    # runs the agent on them; uses your plan or key
 ```
 

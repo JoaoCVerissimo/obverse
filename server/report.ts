@@ -1,10 +1,10 @@
 /** Builds the page for one coin from what is saved plus what is live: catalogue, sales, metal. */
-import type { CatalogueEntry, Coin, CoinReport, Currency, Grade, GradePrice, PriceRecord, Valuation } from '../shared/types.ts'
+import type { Appraisal, CatalogueEntry, Coin, CoinReport, Currency, Grade, GradePrice, PriceRecord, Strike, Valuation } from '../shared/types.ts'
 import { UserError } from './errors.ts'
 import { convert, pricePerGram } from './metals.ts'
 import { catalogueEntry, cataloguePrices, NumistaSession, type NumistaSale } from './numista.ts'
 import type { Settings } from './settings.ts'
-import { readMetal, valueCoin } from './valuation.ts'
+import { euroFaceValue, readMetal, valueCoin } from './valuation.ts'
 
 const messageOf = (error: unknown, fallback: string) => (error instanceof UserError ? error.message : fallback)
 
@@ -18,10 +18,51 @@ export function effectiveIds(coin: Coin): { typeId: number | null; issueId: numb
 
 export const effectiveGrade = (coin: Coin): Grade => coin.correction.grade ?? coin.appraisal.condition.grade
 
+const isProof = (label: string) => /\bproof\b/i.test(label)
+const chosenIssue = (catalogue: CatalogueEntry | null) => catalogue?.issues.find((issue) => issue.id === catalogue.issueId) ?? null
+
+/** The agent judged the strike of the coin it chose. Once the owner chooses another, the catalogue tells. */
+function effectiveStrike(coin: Coin, catalogue: CatalogueEntry | null): Strike {
+  const { strike } = coin.appraisal.identity
+  const { numistaTypeId, numistaIssueId } = coin.correction
+  if (!catalogue || (numistaTypeId === null && numistaIssueId === null)) return strike
+  const issue = chosenIssue(catalogue)
+  if (isProof(catalogue.title)) return 'proof'
+  if (issue && catalogue.issues.some(({ label }) => isProof(label))) return isProof(issue.label) ? 'proof' : 'ordinary'
+  return numistaTypeId === null ? strike : 'ordinary'
+}
+
+/** Whether the saved web prices were searched for the coin as it is now, not for the one before a correction. */
+function webPricesFit(coin: Coin, catalogue: CatalogueEntry | null): boolean {
+  const { identity } = coin.appraisal
+  const now = effectiveIds(coin)
+  const then = coin.webPricesFor ?? { typeId: identity.numistaTypeId, issueId: identity.numistaIssueId }
+  if (now.typeId !== then.typeId) return false
+  if (now.issueId === then.issueId) return true
+  // Without an issue the search went by the year the agent read.
+  return then.issueId === null && identity.year !== null && Boolean(chosenIssue(catalogue)?.label.startsWith(identity.year))
+}
+
+/** What to search prices for: the agent's answer with the owner's corrections in it. Not saved, because it holds catalogue data. */
+export async function correctedAppraisal(coin: Coin, settings: Settings): Promise<Appraisal> {
+  const { appraisal, correction } = coin
+  const corrected: Appraisal = { ...appraisal, condition: { ...appraisal.condition, grade: effectiveGrade(coin) } }
+  const { typeId, issueId } = effectiveIds(coin)
+  if ((correction.numistaTypeId === null && correction.numistaIssueId === null) || typeId === null || !settings.numistaKey) return corrected
+  const entry = await catalogueEntry(new NumistaSession(settings.numistaKey), typeId, issueId, correction.numistaTypeId !== null)
+  const { identity, specs } = appraisal
+  return {
+    ...corrected,
+    identity: { ...identity, title: entry.title, issuer: entry.issuer ?? identity.issuer, year: chosenIssue(entry)?.label ?? identity.year, mintMark: null, strike: effectiveStrike(coin, entry) },
+    specs: { ...specs, composition: entry.composition ?? specs.composition },
+  }
+}
+
 async function saleRecord(sale: NumistaSale, issueId: number | null, currency: Currency): Promise<PriceRecord | null> {
   if (!sale.price) return null
   const amount = sale.price.converted_amount ?? (await convert(sale.price.amount, sale.price.currency, currency).catch(() => null))
-  if (amount === null) return null
+  // A price of 0 means the lot did not sell or the price is missing.
+  if (amount === null || amount <= 0) return null
   const premium = sale.price.premium_included === false ? 'before buyer’s premium' : null
   return {
     source: sale.auction_house.name,
@@ -34,14 +75,17 @@ async function saleRecord(sale: NumistaSale, issueId: number | null, currency: C
     original: { amount: sale.price.amount, currency: sale.price.currency },
     kind: 'auction',
     exactIssue: issueId !== null && sale.issue_id === issueId,
+    // The catalogue lists proofs as their own issue, so the issue already tells them apart.
+    strike: null,
     leftOut: null,
   }
 }
 
-async function webRecord(price: Coin['webPrices'][number], currency: Currency): Promise<PriceRecord | null> {
+async function webRecord(price: Coin['webPrices'][number], strike: Strike, currency: Currency): Promise<PriceRecord | null> {
   const amount = await convert(price.amount, price.currency, currency).catch(() => null)
   if (amount === null) return null
-  return { ...price, amount, original: { amount: price.amount, currency: price.currency }, gradeNote: null, leftOut: null }
+  // A proof and an ordinary coin of the same year are different coins to a buyer.
+  return { ...price, exactIssue: price.exactIssue && (price.strike ?? strike) === strike, amount, original: { amount: price.amount, currency: price.currency }, gradeNote: null, leftOut: null }
 }
 
 async function meltValue(coin: Coin, catalogue: CatalogueEntry | null, currency: Currency): Promise<Valuation['melt']> {
@@ -53,6 +97,15 @@ async function meltValue(coin: Coin, catalogue: CatalogueEntry | null, currency:
   const { price, asOf } = await pricePerGram(metal.metal, currency)
   const pureGrams = weight * metal.fineness
   return { metal: metal.metal, pureGrams, pricePerGram: price, value: pureGrams * price, asOf }
+}
+
+/** Null for a coin that may be a copy, or one the catalogue says is no longer money. */
+async function faceValue(coin: Coin, catalogue: CatalogueEntry | null, currency: Currency): Promise<number | null> {
+  const { identity, authenticityConcern } = coin.appraisal
+  // After a correction to another coin, the agent's denomination belongs to the old one.
+  if (authenticityConcern || catalogue?.demonetized || coin.correction.numistaTypeId !== null) return null
+  const euros = euroFaceValue(identity.denomination, identity.year)
+  return euros === null ? null : convert(euros, 'EUR', currency).catch(() => null)
 }
 
 function measurementWarnings(coin: Coin, catalogue: CatalogueEntry | null): string[] {
@@ -80,21 +133,25 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
   let sales: NumistaSale[] = []
   if (numista && typeId !== null) {
     try {
-      catalogue = await catalogueEntry(numista, typeId, issueId)
+      catalogue = await catalogueEntry(numista, typeId, issueId, coin.correction.numistaTypeId !== null)
       ;({ estimates, sales } = await cataloguePrices(numista, typeId, catalogue.issueId, currency))
     } catch (error) {
       warnings.push(`${messageOf(error, 'The catalogue could not be read.')} Catalogue prices are missing from this page.`)
     }
   }
 
+  const strike = effectiveStrike(coin, catalogue)
+  const webPrices = webPricesFit(coin, catalogue) ? coin.webPrices : []
+  if (webPrices.length < coin.webPrices.length) warnings.push('The web prices found earlier were for another version or year of this coin, so they are left out. Search the web again to price this one.')
   const knownIssue = catalogue?.issueId ?? null
-  const [auctionRecords, webRecords, melt] = await Promise.all([
+  const [auctionRecords, webRecords, melt, face] = await Promise.all([
     Promise.all(sales.map((sale) => saleRecord(sale, knownIssue, currency))),
-    Promise.all(coin.webPrices.map((price) => webRecord(price, currency))),
+    Promise.all(webPrices.map((price) => webRecord(price, strike, currency))),
     meltValue(coin, catalogue, currency).catch(() => {
       warnings.push('The metal price is not available right now, so the value of the metal is missing.')
       return null
     }),
+    faceValue(coin, catalogue, currency),
   ])
   warnings.push(...measurementWarnings(coin, catalogue))
 
@@ -104,21 +161,25 @@ export async function buildReport(coin: Coin, settings: Settings, session?: Numi
   return {
     coin,
     catalogue,
+    strike,
     warnings,
     valuation: valueCoin({
       currency,
       months: settings.months,
       now: new Date(),
+      strike,
       grade: effectiveGrade(coin),
       lowest: corrected ?? condition.lowest,
       highest: corrected ?? condition.highest,
       gradeConfidence: corrected ? 'high' : condition.confidence,
       identityConfidence: typeChosenByHand ? 'high' : identity.confidence,
-      // Without a catalogue, a year read from the coin is what ties a price to it.
-      issueKnown: catalogue ? knownIssue !== null : identity.year !== null,
+      // Without a catalogue, a year read from the coin is what ties a price to it. A type that never had one has nothing to miss.
+      issueKnown: catalogue ? knownIssue !== null : identity.year !== null || identity.undated,
       estimates,
       records: [...auctionRecords, ...webRecords].filter((record) => record !== null),
       melt,
+      faceValue: face,
+      searched: Boolean(coin.webPricesAt) || catalogue !== null,
       problems: condition.problems.map((problem) => problem.kind.replace('-', ' ')),
       droppedUntraced,
     }),

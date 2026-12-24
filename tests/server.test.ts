@@ -12,7 +12,7 @@ delete process.env.OBVERSE_ANTHROPIC_KEY
 const { createApp } = await import('../server/app.ts')
 const { boxToPixels, crop, normalisePhoto } = await import('../server/photos.ts')
 const { parseEuroRates } = await import('../server/metals.ts')
-const { issueLabel, NumistaSession, plainText } = await import('../server/numista.ts')
+const { catalogueEntry, issueLabel, NumistaSession, plainText } = await import('../server/numista.ts')
 const { updateSettings } = await import('../server/settings.ts')
 const { tidy } = await import('../server/claude/appraise.ts')
 
@@ -112,6 +112,16 @@ describe('Numista', () => {
   it('refuses an answer in an unknown form', async () => {
     answer(200, { surprise: true })
     await expect(new NumistaSession('key').type(1)).rejects.toThrow('form this app does not know')
+  })
+  it('takes the only issue of a coin its owner chose, and never guesses otherwise', async () => {
+    const issues = (count: number) => vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.endsWith('/issues') ? Array.from({ length: count }, (_, index) => ({ id: 70 + index, year: 1968 + index })) : { id: 1, title: '50 Escudos' })))
+    const issueOf = async (chosenByOwner: boolean) => (await catalogueEntry(new NumistaSession('key'), 1, null, chosenByOwner)).issueId
+    issues(1)
+    expect(await issueOf(true)).toBe(70)
+    // The agent left it open, perhaps because the year it read is not the one listed.
+    expect(await issueOf(false)).toBeNull()
+    issues(2)
+    expect(await issueOf(true)).toBeNull()
   })
   it('names issues for people', () => {
     expect(issueLabel({ id: 1, year: 1824, mint_letter: 'R', comment: 'Rio de Janeiro' })).toBe('1824 · R · Rio de Janeiro')

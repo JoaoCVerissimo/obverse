@@ -168,9 +168,10 @@ export function issueLabel(issue: NumistaIssue): string {
   return parts.filter(Boolean).join(' · ')
 }
 
-export async function catalogueEntry(session: NumistaSession, typeId: number, issueId: number | null): Promise<CatalogueEntry> {
+export async function catalogueEntry(session: NumistaSession, typeId: number, issueId: number | null, chosenByOwner: boolean): Promise<CatalogueEntry> {
   const [type, issues] = await Promise.all([session.type(typeId), session.issues(typeId)])
-  const issue = issues.find((candidate) => candidate.id === issueId) ?? null
+  // An owner who chose a coin with a single issue has chosen that issue too.
+  const issue = issues.find((candidate) => candidate.id === issueId) ?? (chosenByOwner && issues.length === 1 ? issues[0]! : null)
   const image = (side: z.infer<typeof Side> | undefined) => {
     const url = side?.thumbnail ?? side?.picture
     return url ? { url, copyright: side?.picture_copyright ?? null } : null

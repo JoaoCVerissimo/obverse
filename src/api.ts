@@ -37,6 +37,7 @@ export const api = {
   correct: (id: string, patch: CorrectionPatch) => request<CoinReport>(`/coins/${id}`, send('PATCH', patch)),
   remove: (id: string) => request<{ deleted: true }>(`/coins/${id}`, send('DELETE')),
   examine: (form: FormData) => request<{ jobId: string }>('/coins', { method: 'POST', body: form }),
+  examineAgain: (id: string, form: FormData) => request<{ jobId: string }>(`/coins/${id}/examine`, { method: 'POST', body: form }),
   searchWeb: (id: string) => request<{ jobId: string }>(`/coins/${id}/web-prices`, send('POST')),
   jobReport: (jobId: string) => request<CoinReport>(`/jobs/${jobId}/report`),
   stop: (jobId: string) => request<{ stopped: true }>(`/jobs/${jobId}`, send('DELETE')),
